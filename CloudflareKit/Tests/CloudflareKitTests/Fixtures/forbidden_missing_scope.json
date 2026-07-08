@@ -1,0 +1,8 @@
+{
+  "success": false,
+  "errors": [
+    { "code": 10000, "message": "Authentication error: missing scope Cache Purge:Purge" }
+  ],
+  "messages": [],
+  "result": null
+}

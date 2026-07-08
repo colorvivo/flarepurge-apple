@@ -1,0 +1,52 @@
+## User settings
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+
+## Xcode build artifacts
+build/
+DerivedData/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+
+## Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+Package.pins
+Package.resolved
+*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+## Obj-C legacy
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+## Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+## CocoaPods / Carthage (not used, just in case)
+Pods/
+Carthage/Build/
+
+## fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+## Generated project from XcodeGen (regenerate with `xcodegen generate`)
+FlarePurge.xcodeproj/
+
+## Python
+__pycache__/
+*.pyc
+
+## macOS
+.DS_Store
+screenshots/

@@ -1,0 +1,35 @@
+{
+  "success": true,
+  "errors": [],
+  "messages": [],
+  "result": [
+    {
+      "id": "zone_id_1",
+      "name": "meteo.es",
+      "status": "active",
+      "name_servers": ["ada.ns.cloudflare.com", "bob.ns.cloudflare.com"],
+      "account": { "id": "account_id_1", "name": "Main account" }
+    },
+    {
+      "id": "zone_id_2",
+      "name": "herencia.net",
+      "status": "active",
+      "name_servers": ["ada.ns.cloudflare.com", "bob.ns.cloudflare.com"],
+      "account": { "id": "account_id_1", "name": "Main account" }
+    },
+    {
+      "id": "zone_id_3",
+      "name": "decoracion2.com",
+      "status": "active",
+      "name_servers": ["ada.ns.cloudflare.com", "bob.ns.cloudflare.com"],
+      "account": { "id": "account_id_1", "name": "Main account" }
+    }
+  ],
+  "result_info": {
+    "page": 1,
+    "per_page": 50,
+    "total_pages": 1,
+    "count": 3,
+    "total_count": 3
+  }
+}

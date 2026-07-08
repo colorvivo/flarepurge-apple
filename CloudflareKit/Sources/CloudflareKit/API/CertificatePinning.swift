@@ -1,0 +1,160 @@
+import Foundation
+import CryptoKit
+
+public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sendable {
+    public struct PinnedHosts: Sendable {
+        public let hostToSPKIHashes: [String: Set<String>]
+
+        public init(hostToSPKIHashes: [String: Set<String>]) {
+            self.hostToSPKIHashes = hostToSPKIHashes
+        }
+
+        public static let cloudflareAPI = PinnedHosts(hostToSPKIHashes: [
+            // SHA256(SubjectPublicKeyInfo) of intermediate CAs that sign
+            // api.cloudflare.com. Extracted 2026-04-18 via
+            // `scripts/extract_spki_hashes.sh api.cloudflare.com`.
+            //
+            // Rotation policy: these intermediates are Google Trust Services
+            // certificates valid through Feb 2029 (WE1/WR1) and Jan 2028 (GTS
+            // Root R4). They must be refreshed before expiry and whenever
+            // Cloudflare publicly announces a CA migration. An out-of-band
+            // check runs in CI via `scripts/extract_spki_hashes.sh` and alerts
+            // if the live chain's SPKI is not in this set.
+            //
+            // We pin at the *intermediate* level (not leaf) because leaves
+            // rotate every ~90 days. We keep 3 pins to tolerate Cloudflare
+            // alternating between ECDSA (WE1) and RSA (WR1) chains and to
+            // survive an unexpected switch to the root.
+            "api.cloudflare.com": [
+                // Google Trust Services — WE1 (ECDSA intermediate, primary).
+                "kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=",
+                // Google Trust Services — WR1 (RSA intermediate, alternate).
+                "yDu9og255NN5GEf+Bwa9rTrqFQ0EydZ0r1FCh9TdAW4=",
+                // GTS Root R4 (ECDSA root, final safety net).
+                "mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c="
+            ]
+        ])
+    }
+
+    private let pinnedHosts: PinnedHosts
+    private let enabled: Bool
+
+    public init(pinnedHosts: PinnedHosts = .cloudflareAPI, enabled: Bool = true) {
+        self.pinnedHosts = pinnedHosts
+        self.enabled = enabled
+    }
+
+    public func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard
+            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+            let serverTrust = challenge.protectionSpace.serverTrust
+        else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+
+        let host = challenge.protectionSpace.host
+        guard enabled, let expectedHashes = pinnedHosts.hostToSPKIHashes[host] else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+
+        var error: CFError?
+        let trusted = SecTrustEvaluateWithError(serverTrust, &error)
+        guard trusted else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+
+        guard let chain = SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate] else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+
+        let matched = chain.contains { cert in
+            guard let spkiHash = Self.spkiSHA256(of: cert) else { return false }
+            return expectedHashes.contains(spkiHash)
+        }
+
+        if matched {
+            completionHandler(.useCredential, URLCredential(trust: serverTrust))
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    /// Computes `SHA256(SubjectPublicKeyInfo)` of a certificate's public key,
+    /// returning the digest as base64. The value matches exactly what you
+    /// get from:
+    ///
+    ///     openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER \
+    ///       | openssl dgst -sha256 -binary | base64
+    ///
+    /// The subtlety `SecKeyCopyExternalRepresentation` returns the raw key
+    /// material (for EC: `0x04 || X || Y`; for RSA: the `RSAPublicKey`
+    /// SEQUENCE) — NOT the full `SubjectPublicKeyInfo`. To produce the same
+    /// digest as openssl (the one we pin against) we prepend the canonical
+    /// ASN.1 SPKI header matching the key's algorithm+size before hashing.
+    /// See RFC 5480 (EC) and RFC 8017 (RSA).
+    static func spkiSHA256(of certificate: SecCertificate) -> String? {
+        guard
+            let publicKey = SecCertificateCopyKey(certificate),
+            let rawKey = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+            let header = asn1SPKIHeader(for: publicKey)
+        else {
+            return nil
+        }
+        let hash = SHA256.hash(data: header + rawKey)
+        return Data(hash).base64EncodedString()
+    }
+
+    /// Returns the ASN.1 DER `SubjectPublicKeyInfo` prefix to prepend to
+    /// `SecKeyCopyExternalRepresentation`'s output. Returns nil for
+    /// unsupported key shapes — we only ship the ones Cloudflare's chain
+    /// actually uses (EC P-256, EC P-384, RSA 2048, RSA 4096).
+    private static func asn1SPKIHeader(for key: SecKey) -> Data? {
+        guard let attrs = SecKeyCopyAttributes(key) as? [String: Any],
+              let keyType = attrs[kSecAttrKeyType as String] as? String,
+              let keySize = attrs[kSecAttrKeySizeInBits as String] as? Int
+        else {
+            return nil
+        }
+
+        let rsa = kSecAttrKeyTypeRSA as String
+        let ec = kSecAttrKeyTypeECSECPrimeRandom as String
+
+        switch (keyType, keySize) {
+        case (rsa, 2048):
+            return Data([
+                0x30, 0x82, 0x01, 0x22, 0x30, 0x0D, 0x06, 0x09,
+                0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
+                0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x0F, 0x00
+            ])
+        case (rsa, 4096):
+            return Data([
+                0x30, 0x82, 0x02, 0x22, 0x30, 0x0D, 0x06, 0x09,
+                0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
+                0x01, 0x05, 0x00, 0x03, 0x82, 0x02, 0x0F, 0x00
+            ])
+        case (ec, 256):
+            return Data([
+                0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86,
+                0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A,
+                0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03,
+                0x42, 0x00
+            ])
+        case (ec, 384):
+            return Data([
+                0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86,
+                0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B,
+                0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00
+            ])
+        default:
+            return nil
+        }
+    }
+}
