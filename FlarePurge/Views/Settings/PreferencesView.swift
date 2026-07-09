@@ -92,7 +92,7 @@ private struct GeneralPane: View {
                 VStack(alignment: .leading, spacing: 8) {
                     MonoTag(text: String(localized: "prefs.general", defaultValue: "General"))
                     Text(String(localized: "prefs.general", defaultValue: "General"))
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.scaled(size: 22, weight: .semibold))
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
                 }
@@ -169,12 +169,12 @@ private struct AccountsPane: View {
                         appState.accounts.count
                     ))
                     Text(String(localized: "settings.accounts", defaultValue: "API Accounts"))
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.scaled(size: 22, weight: .semibold))
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
                     Text(String(localized: "mac.accounts.subtitle",
                                 defaultValue: "Add one token per Cloudflare account. All stored in Keychain."))
-                        .font(.system(size: 12))
+                        .font(.scaled(size: 12))
                         .foregroundStyle(FPColor.textMuted)
                 }
 
@@ -199,15 +199,15 @@ private struct AccountsPane: View {
                     } label: {
                         HStack(spacing: 10) {
                             Text("+")
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.scaled(size: 16, weight: .medium))
                                 .foregroundStyle(FPColor.accent)
                             Text("accounts.add", bundle: .main)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.scaled(size: 13, weight: .medium))
                                 .foregroundStyle(FPColor.accent)
                             Spacer()
                             Text(String(localized: "mac.accounts.addHint",
                                         defaultValue: "opens dash.cloudflare.com"))
-                                .font(.system(size: 10, design: .monospaced))
+                                .font(.scaled(size: 10, design: .monospaced))
                                 .foregroundStyle(FPColor.textMuted)
                         }
                         .padding(.horizontal, 16)
@@ -272,7 +272,7 @@ private struct AccountRowMac: View {
                     .fill(isActive ? FPColor.accent : FPColor.info)
                     .frame(width: 8, height: 8)
                 Text(account.label)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.scaled(size: 14, weight: .semibold))
                     .foregroundStyle(FPColor.text)
                 if isActive {
                     FPStatusPill(color: FPColor.ok, label: "Active")
@@ -306,7 +306,7 @@ private struct AccountRowMac: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.scaled(size: 13, weight: .semibold))
                         .foregroundStyle(FPColor.textMuted)
                         .frame(width: 24, height: 20)
                 }
@@ -335,7 +335,7 @@ private struct AccountRowMac: View {
                         Text("✓").foregroundStyle(FPColor.ok)
                         Text(String(localized: "mac.about.spec.storage.value",
                                     defaultValue: "Keychain · device-local"))
-                            .font(.system(size: 12))
+                            .font(.scaled(size: 12))
                             .foregroundStyle(FPColor.textDim)
                     }
                 }
@@ -358,7 +358,7 @@ private struct AccountRowMac: View {
         VStack(alignment: .leading, spacing: 4) {
             MonoTag(text: label, size: 9, color: FPColor.textMutedDim, prefix: nil)
             Text(value)
-                .font(mono ? .system(size: 12, design: .monospaced) : .system(size: 12))
+                .font(mono ? .scaled(size: 12, design: .monospaced) : .scaled(size: 12))
                 .foregroundStyle(FPColor.textDim)
                 .lineLimit(1)
                 .truncationMode(.middle)

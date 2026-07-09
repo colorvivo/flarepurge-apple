@@ -83,7 +83,7 @@ struct AccountPurgeSheet: View {
                             Text(target.name).foregroundStyle(FPColor.accent)
                             Text(" — \(target.zones.count) zones.")
                         }
-                        .font(.system(size: 28, weight: .semibold))
+                        .font(.scaled(size: 28, weight: .semibold))
                         .tracking(-0.7)
                         .foregroundStyle(FPColor.text)
                         .fixedSize(horizontal: false, vertical: true)
@@ -91,7 +91,7 @@ struct AccountPurgeSheet: View {
                             localized: "accountPurge.confirmBody",
                             defaultValue: "Cloudflare will clear every cached response for every listed zone. The action cannot be undone."
                         ))
-                        .font(.system(size: 13))
+                        .font(.scaled(size: 13))
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -111,7 +111,7 @@ struct AccountPurgeSheet: View {
                                         .fill(zone.isActive ? FPColor.ok : FPColor.warn)
                                         .frame(width: 5, height: 5)
                                     Text(zone.name)
-                                        .font(.system(size: 11, design: .monospaced))
+                                        .font(.scaled(size: 11, design: .monospaced))
                                         .foregroundStyle(FPColor.text)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -148,7 +148,7 @@ struct AccountPurgeSheet: View {
                     .fill(FPColor.accent)
                     .frame(width: 7, height: 7)
                 Text("\(target.zones.count) zones selected")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.scaled(size: 13, weight: .medium))
                     .foregroundStyle(FPColor.text)
                 MonoTag(text: String(localized: "mac.accountPurge.apiCallRate",
                                      defaultValue: "· ~1 api call per zone"),
@@ -156,7 +156,7 @@ struct AccountPurgeSheet: View {
                 Spacer()
                 Button { onClose() } label: {
                     Text("action.cancel", bundle: .main)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.scaled(size: 12, weight: .medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                 }
@@ -172,7 +172,7 @@ struct AccountPurgeSheet: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "flame.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.scaled(size: 11, weight: .semibold))
                         Text(String(
                             format: String(
                                 localized: "accountPurge.confirmCTA",
@@ -181,7 +181,7 @@ struct AccountPurgeSheet: View {
                             target.zones.count
                         ))
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.scaled(size: 13, weight: .semibold))
                     .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -218,7 +218,7 @@ struct AccountPurgeSheet: View {
                     .fill(FPColor.warn.opacity(0.18))
                     .frame(width: 56, height: 56)
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.scaled(size: 24, weight: .semibold))
                     .foregroundStyle(FPColor.warn)
             }
             .padding(.top, 18)
@@ -231,7 +231,7 @@ struct AccountPurgeSheet: View {
                     ),
                     target.zones.count, target.name
                 ))
-                .font(.system(size: 19, weight: .semibold))
+                .font(.scaled(size: 19, weight: .semibold))
                 .tracking(-0.3)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)

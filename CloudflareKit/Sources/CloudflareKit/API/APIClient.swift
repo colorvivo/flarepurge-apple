@@ -41,7 +41,12 @@ public final class APIClient: APIClientProtocol {
     /// delegate wired up. Use this everywhere the app needs a one-off APIClient (e.g.
     /// during the onboarding wizard) so that pinning behavior is identical across
     /// every codepath that hits Cloudflare.
-    public static func makeSession() -> URLSession {
+    ///
+    /// `pinningEnabled` defaults to the cached remote kill switch
+    /// (`PinningKillSwitch`, decision #13) so an emergency CA-rotation can disable
+    /// pinning without an App Store update. The value is read synchronously here,
+    /// so a flip takes effect on the next launch.
+    public static func makeSession(pinningEnabled: Bool = PinningKillSwitch.shared.pinningEnabled) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
@@ -50,7 +55,7 @@ public final class APIClient: APIClientProtocol {
             "User-Agent": "FlarePurge/1.0 (Apple)",
             "Accept": "application/json"
         ]
-        let delegate = CertificatePinningDelegate(enabled: true)
+        let delegate = CertificatePinningDelegate(enabled: pinningEnabled)
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 

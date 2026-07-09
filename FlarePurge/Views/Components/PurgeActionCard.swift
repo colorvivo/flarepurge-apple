@@ -30,11 +30,11 @@ struct PurgeActionCard: View {
                 iconTile
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.scaled(size: 14, weight: .semibold))
                         .tracking(-0.14)
                         .foregroundStyle(FPColor.text)
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.scaled(size: 12))
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -64,7 +64,7 @@ struct PurgeActionCard: View {
             RoundedRectangle(cornerRadius: FPRadius.lg, style: .continuous)
                 .strokeBorder(variant == .primary ? FPColor.accent.opacity(0.25) : FPColor.border, lineWidth: 1)
             Image(systemName: icon)
-                .font(.system(size: 18, weight: variant == .primary ? .semibold : .regular))
+                .font(.scaled(size: 18, weight: variant == .primary ? .semibold : .regular))
                 .foregroundStyle(variant == .primary ? FPColor.accent : FPColor.textMuted)
         }
         .frame(width: 40, height: 40)
@@ -81,11 +81,11 @@ struct PurgeActionCard: View {
                         .tint(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                 } else {
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.scaled(size: 11, weight: .semibold))
                 }
                 Text(ctaLabel)
             }
-            .font(.system(size: 13, weight: .semibold))
+            .font(.scaled(size: 13, weight: .semibold))
             .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
@@ -101,7 +101,7 @@ struct PurgeActionCard: View {
                 Text(ctaLabel)
                 Text("→").foregroundStyle(FPColor.textMuted)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.scaled(size: 12, weight: .medium))
             .foregroundStyle(FPColor.text)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)

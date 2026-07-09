@@ -159,9 +159,9 @@ struct ZoneListView: View {
             if let label = viewModel.lastRefreshLabel {
                 HStack(spacing: 4) {
                     Image(systemName: viewModel.isFromCache ? "clock.badge" : "clock")
-                        .font(.system(size: 10))
+                        .font(.scaled(size: 10))
                     Text(label)
-                        .font(.system(size: 11))
+                        .font(.scaled(size: 11))
                 }
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -200,12 +200,12 @@ struct ZoneListView: View {
                 // Header: big title + mono right-aligned count.
                 HStack(alignment: .firstTextBaseline) {
                     Text("zoneList.title", bundle: .main)
-                        .font(.system(size: 28, weight: .heavy))
+                        .font(.scaled(size: 28, weight: .heavy))
                         .tracking(-0.8)
                         .foregroundStyle(.primary)
                     Spacer()
                     Text("\(viewModel.allZones.count) \(String(localized: "ios.zones.count.unit", defaultValue: "zones"))")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.scaled(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .padding(.trailing, 2)
                 }
@@ -215,9 +215,9 @@ struct ZoneListView: View {
                 if let label = viewModel.lastRefreshLabel {
                     HStack(spacing: 4) {
                         Image(systemName: viewModel.isFromCache ? "clock.badge" : "clock")
-                            .font(.system(size: 10))
+                            .font(.scaled(size: 10))
                         Text(label)
-                            .font(.system(size: 11))
+                            .font(.scaled(size: 11))
                     }
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 16)
@@ -297,10 +297,10 @@ struct ZoneListView: View {
                         IOSOverline(text: title)
                         Spacer()
                         Text("\(group.zones.count)")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.scaled(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.scaled(size: 10, weight: .bold))
                             .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 20)
@@ -343,18 +343,18 @@ struct ZoneListView: View {
                 IOSGlobeIcon(size: 38, color: zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(zone.name)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.scaled(size: 16, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     HStack(spacing: 6) {
                         Text(ZoneStatusLabel.localized(zone.status))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.scaled(size: 12, weight: .semibold))
                             .foregroundStyle(zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
                         if viewModel.hasMultipleAccounts, let account = zone.accountName {
                             Text("·").foregroundStyle(.tertiary)
                             Text(account)
-                                .font(.system(size: 12))
+                                .font(.scaled(size: 12))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)

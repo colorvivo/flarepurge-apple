@@ -17,9 +17,12 @@ public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sen
             // Rotation policy: these intermediates are Google Trust Services
             // certificates valid through Feb 2029 (WE1/WR1) and Jan 2028 (GTS
             // Root R4). They must be refreshed before expiry and whenever
-            // Cloudflare publicly announces a CA migration. An out-of-band
-            // check runs in CI via `scripts/extract_spki_hashes.sh` and alerts
-            // if the live chain's SPKI is not in this set.
+            // Cloudflare publicly announces a CA migration. `ci_scripts/
+            // ci_post_clone.sh` runs `scripts/extract_spki_hashes.sh` on every
+            // Xcode Cloud build and FAILS the build if the live chain's SPKI is
+            // not in this set. If a rotation slips past that check anyway,
+            // `PinningKillSwitch` (decision #13) can disable pinning remotely
+            // via flarepurge.com/status.json without an App Store update.
             //
             // We pin at the *intermediate* level (not leaf) because leaves
             // rotate every ~90 days. We keep 3 pins to tolerate Cloudflare

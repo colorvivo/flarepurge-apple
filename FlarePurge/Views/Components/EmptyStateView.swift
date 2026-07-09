@@ -29,7 +29,7 @@ struct EmptyStateView: View {
             VStack(spacing: 10) {
                 Text(title)
                     #if os(iOS)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.scaled(size: 22, weight: .bold))
                     .tracking(-0.4)
                     #else
                     .font(.title3.weight(.semibold))
@@ -38,7 +38,7 @@ struct EmptyStateView: View {
                     .foregroundStyle(.primary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 14))
+                        .font(.scaled(size: 14))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -48,7 +48,7 @@ struct EmptyStateView: View {
                 Button(action: action.handler) {
                     Text(action.title)
                         #if os(iOS)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.scaled(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
@@ -85,7 +85,7 @@ struct EmptyStateView: View {
                 .strokeBorder(FPColor.accent.opacity(0.3), lineWidth: 1.5)
                 .frame(width: 96, height: 96)
             Image(systemName: systemImage)
-                .font(.system(size: 40, weight: .regular))
+                .font(.scaled(size: 40, weight: .regular))
                 .foregroundStyle(FPColor.accent)
                 .symbolRenderingMode(.hierarchical)
         }
@@ -99,7 +99,7 @@ struct EmptyStateView: View {
                 .fill(.primary.opacity(0.04))
                 .frame(width: 72, height: 72)
             Image(systemName: systemImage)
-                .font(.system(size: 30, weight: .regular))
+                .font(.scaled(size: 30, weight: .regular))
                 .foregroundStyle(FPColor.accent.opacity(0.85))
                 .symbolRenderingMode(.hierarchical)
         }

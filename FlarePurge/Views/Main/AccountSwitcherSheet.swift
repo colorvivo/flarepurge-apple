@@ -48,11 +48,11 @@ struct AccountSwitcherSheet: View {
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.scaled(size: 17, weight: .bold))
                         .foregroundStyle(FPColor.iOS.accent)
                         .frame(width: 36, height: 36)
                     Text("accounts.add", bundle: .main)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.scaled(size: 16, weight: .semibold))
                         .foregroundStyle(FPColor.iOS.accent)
                     Spacer()
                 }
@@ -77,27 +77,27 @@ struct AccountSwitcherSheet: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(isActive ? FPColor.iOS.accent : FPColor.iOS.cardSoft)
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(size: 15, weight: .semibold))
                     .foregroundStyle(isActive ? .white : FPColor.iOS.accent)
             }
             .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.label)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(size: 15, weight: .semibold))
                     .foregroundStyle(FPColor.iOS.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let zoneCount = account.cachedZoneCount {
                     Text("\(zoneCount) zones")
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.scaled(size: 12, design: .monospaced))
                         .foregroundStyle(FPColor.iOS.muted)
                 }
             }
             Spacer()
             if isActive {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.scaled(size: 15, weight: .bold))
                     .foregroundStyle(FPColor.iOS.accent)
             }
         }

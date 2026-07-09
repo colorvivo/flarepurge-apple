@@ -66,7 +66,7 @@ struct MainTabView: View {
                     Image(systemName: bulkRunning ? "hourglass" : "checkmark.circle.fill")
                         .foregroundStyle(bulkRunning ? FPColor.iOS.muted : FPColor.iOS.green)
                     Text(bulkMessage)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.scaled(size: 13, weight: .medium))
                         .foregroundStyle(FPColor.iOS.text)
                 }
                 .padding(.horizontal, 16)

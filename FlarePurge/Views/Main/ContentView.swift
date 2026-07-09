@@ -1,4 +1,5 @@
 import SwiftUI
+import CloudflareKit
 #if canImport(AppKit)
 import AppKit
 #endif
@@ -33,6 +34,13 @@ struct ContentView: View {
             }
         }
         .modifier(DemoModeAppearance())
+        .task {
+            // Refresh the certificate-pinning kill switch (decision #13) from
+            // flarepurge.com/status.json. The fetched value is cached and takes
+            // effect on the next launch. Skipped during screenshot/demo runs.
+            guard !DemoMode.isEnabled else { return }
+            await PinningKillSwitch.shared.refresh()
+        }
     }
 }
 

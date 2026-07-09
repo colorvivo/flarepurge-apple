@@ -15,7 +15,7 @@ struct IOSGlobeIcon: View {
             Circle()
                 .strokeBorder(color.opacity(0.4), lineWidth: 1.5)
             Image(systemName: "globe")
-                .font(.system(size: size * 0.45, weight: .regular))
+                .font(.scaled(size: size * 0.45, weight: .regular))
                 .foregroundStyle(color)
         }
         .frame(width: size, height: size)
@@ -30,7 +30,7 @@ struct IOSPill: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.scaled(size: 11, weight: .semibold))
             .tracking(0.2)
             .foregroundStyle(soft ? color : .black)
             .padding(.horizontal, 8)
@@ -49,7 +49,7 @@ struct IOSStarIcon: View {
 
     var body: some View {
         Image(systemName: filled ? "star.fill" : "star")
-            .font(.system(size: size, weight: .regular))
+            .font(.scaled(size: size, weight: .regular))
             .foregroundStyle(filled ? FPColor.iOS.yellow : FPColor.iOS.mutedDim)
     }
 }
@@ -61,7 +61,7 @@ struct IOSChevron: View {
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: size, weight: .semibold))
+            .font(.scaled(size: size, weight: .semibold))
             .foregroundStyle(color)
     }
 }
@@ -73,7 +73,7 @@ struct IOSOverline: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
+            .font(.scaled(size: 10, weight: .semibold))
             .tracking(0.8)
             .foregroundStyle(color)
     }
@@ -91,8 +91,8 @@ struct IOSMetaCell: View {
             Text(value)
                 .font(
                     mono
-                        ? .system(size: 14, weight: .medium, design: .monospaced)
-                        : .system(size: 14, weight: .medium)
+                        ? .scaled(size: 14, weight: .medium, design: .monospaced)
+                        : .scaled(size: 14, weight: .medium)
                 )
                 .foregroundStyle(FPColor.iOS.text)
                 .lineLimit(1)
@@ -129,17 +129,17 @@ struct IOSSearchBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+                .font(.scaled(size: 15, weight: .medium))
                 .foregroundStyle(FPColor.iOS.muted)
             ZStack(alignment: .leading) {
                 if text.isEmpty {
                     Text(placeholder)
-                        .font(.system(size: 15))
+                        .font(.scaled(size: 15))
                         .foregroundStyle(FPColor.iOS.muted)
                 }
                 TextField("", text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 15))
+                    .font(.scaled(size: 15))
                     .foregroundStyle(FPColor.iOS.text)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -153,7 +153,7 @@ struct IOSSearchBar: View {
                     focused = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+                        .font(.scaled(size: 15))
                         .foregroundStyle(FPColor.iOS.muted)
                 }
                 .buttonStyle(.plain)
@@ -163,7 +163,7 @@ struct IOSSearchBar: View {
                     focused = false
                 } label: {
                     Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.scaled(size: 15, weight: .medium))
                         .foregroundStyle(FPColor.iOS.accent)
                         .padding(.leading, 2)
                 }
@@ -197,11 +197,11 @@ struct IOSAccountPill: View {
                         .fill(FPColor.iOS.accent.opacity(0.2))
                         .frame(width: 22, height: 22)
                     Image(systemName: "person.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.scaled(size: 11, weight: .semibold))
                         .foregroundStyle(FPColor.iOS.accent)
                 }
                 Text(name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.scaled(size: 14, weight: .semibold))
                     .foregroundStyle(FPColor.iOS.accent)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -223,7 +223,7 @@ struct IOSRoundIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.scaled(size: 15, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: 40, height: 40)
                 .background(FPColor.iOS.card, in: Circle())
@@ -242,9 +242,9 @@ struct IOSFloatingCTA: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.scaled(size: 16, weight: .bold))
                 Text(label)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.scaled(size: 16, weight: .bold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 22)
@@ -297,9 +297,9 @@ struct IOSFloatingTabBar<BulkContent: View>: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: system)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.scaled(size: 18, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.scaled(size: 10, weight: .semibold))
             }
             .foregroundStyle(isActive ? FPColor.iOS.accent : FPColor.iOS.muted)
             .frame(maxWidth: .infinity)
@@ -316,7 +316,7 @@ struct IOSFloatingTabBar<BulkContent: View>: View {
                 Circle()
                     .fill(FPColor.iOS.accent)
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.scaled(size: 18, weight: .bold))
                     .foregroundStyle(.white)
             }
             .frame(width: 48, height: 48)
@@ -340,22 +340,22 @@ struct IOSPurgeGradientCTA: View {
                     RoundedRectangle(cornerRadius: FPRadiusIOS.iconChip, style: .continuous)
                         .fill(.white.opacity(0.2))
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.scaled(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.scaled(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                     Text(subtitle)
-                        .font(.system(size: 13))
+                        .font(.scaled(size: 13))
                         .foregroundStyle(.white.opacity(0.9))
                 }
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.scaled(size: 14, weight: .bold))
                     .foregroundStyle(.white.opacity(0.9))
             }
             .padding(16)
@@ -389,23 +389,23 @@ struct IOSActionCard: View {
                     RoundedRectangle(cornerRadius: FPRadiusIOS.iconChip, style: .continuous)
                         .fill(FPColor.iOS.cardSoft)
                     Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.scaled(size: 18, weight: .semibold))
                         .foregroundStyle(iconColor)
                 }
                 .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.scaled(size: 16, weight: .semibold))
                         .foregroundStyle(FPColor.iOS.text)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 13))
+                            .font(.scaled(size: 13))
                             .foregroundStyle(FPColor.iOS.muted)
                     }
                     if let monoAccessory {
                         Text(monoAccessory)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.scaled(size: 12, design: .monospaced))
                             .foregroundStyle(FPColor.iOS.mutedDim)
                             .lineLimit(1)
                             .truncationMode(.middle)

@@ -86,13 +86,13 @@ private struct WelcomeStep: View {
                 Text("Purge")
                     .foregroundStyle(FPColor.text)
             }
-            .font(.system(size: 30, weight: .semibold))
+            .font(.scaled(size: 30, weight: .semibold))
             .tracking(-0.75)
 
             // Mono strap line — matches mock6 subtitle pattern
             Text(String(localized: "mac.welcome.strap",
                         defaultValue: "Cloudflare cache, three taps."))
-                .font(.system(size: 12, design: .monospaced))
+                .font(.scaled(size: 12, design: .monospaced))
                 .tracking(0.48)
                 .foregroundStyle(FPColor.textMuted)
                 .padding(.top, 6)
@@ -100,12 +100,12 @@ private struct WelcomeStep: View {
             // Primary marketing line + body
             VStack(spacing: 10) {
                 Text("onboarding.step1.title", bundle: .main)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.scaled(size: 18, weight: .semibold))
                     .tracking(-0.2)
                     .foregroundStyle(FPColor.text)
                     .multilineTextAlignment(.center)
                 Text("onboarding.step1.subtitle", bundle: .main)
-                    .font(.system(size: 13))
+                    .font(.scaled(size: 13))
                     .foregroundStyle(FPColor.textDim)
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
@@ -130,10 +130,10 @@ private struct WelcomeStep: View {
                 HStack(spacing: 8) {
                     Text("onboarding.welcome.cta", bundle: .main)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.scaled(size: 11, weight: .bold))
                 }
                 #if os(macOS)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.scaled(size: 13, weight: .semibold))
                 .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -173,11 +173,11 @@ private struct TrustBadge: View {
                     .fill(FPColor.ok.opacity(0.12))
                     .frame(width: 32, height: 32)
                 Image(systemName: icon)
-                    .font(.system(size: 14))
+                    .font(.scaled(size: 14))
                     .foregroundStyle(FPColor.ok)
             }
             Text(text)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.scaled(size: 10, weight: .medium, design: .monospaced))
                 .tracking(0.8)
                 .foregroundStyle(FPColor.textMuted)
                 .textCase(.uppercase)
@@ -215,11 +215,11 @@ private struct ExplainTokenStep: View {
                     MonoTag(text: String(localized: "mac.wizard.createEyebrow",
                                          defaultValue: "Create your Cloudflare token"))
                     Text("tokenWizard.create.title", bundle: .main)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.scaled(size: 22, weight: .semibold))
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
                     Text("tokenWizard.create.body", bundle: .main)
-                        .font(.system(size: 13))
+                        .font(.scaled(size: 13))
                         .lineSpacing(3)
                         .foregroundStyle(FPColor.textDim)
                         .fixedSize(horizontal: false, vertical: true)
@@ -240,10 +240,10 @@ private struct ExplainTokenStep: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.scaled(size: 12, weight: .medium))
                         Text("tokenWizard.create.cta", bundle: .main)
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.scaled(size: 13, weight: .medium))
                     .foregroundStyle(FPColor.textDim)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -260,9 +260,9 @@ private struct ExplainTokenStep: View {
                     HStack(spacing: 6) {
                         Text("mac.explain.haveToken", bundle: .main)
                         Image(systemName: "arrow.right")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.scaled(size: 11, weight: .bold))
                     }
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.scaled(size: 13, weight: .semibold))
                     .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -285,15 +285,15 @@ private struct ExplainTokenStep: View {
     private var cloudflareCallout: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "arrow.up.forward")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.scaled(size: 13, weight: .semibold))
                 .foregroundStyle(FPColor.accent)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 4) {
                 Text("mac.explain.callout.title", bundle: .main)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.scaled(size: 12.5, weight: .medium))
                     .foregroundStyle(FPColor.text)
                 Text("mac.explain.callout.path", bundle: .main)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.scaled(size: 11.5, design: .monospaced))
                     .foregroundStyle(FPColor.textMuted)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -371,7 +371,7 @@ private struct PasteTokenStep: View {
             MonoTag(text: String(localized: "mac.wizard.addDialog",
                                  defaultValue: "Add API key — dialog"))
             Text("tokenWizard.paste.title", bundle: .main)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.scaled(size: 22, weight: .semibold))
                 .tracking(-0.44)
                 .foregroundStyle(FPColor.text)
 
@@ -390,9 +390,9 @@ private struct PasteTokenStep: View {
                         HStack(spacing: 6) {
                             Text("account.verify", bundle: .main)
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.scaled(size: 11, weight: .bold))
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.scaled(size: 13, weight: .semibold))
                         .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -595,7 +595,7 @@ private struct LabelPromptStep: View {
                         .fill(FPColor.ok.opacity(0.15))
                         .frame(width: 22, height: 22)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.scaled(size: 11, weight: .bold))
                         .foregroundStyle(FPColor.ok)
                 }
                 MonoTag(text: String(localized: "mac.wizard.tokenVerified",
@@ -603,11 +603,11 @@ private struct LabelPromptStep: View {
             }
 
             Text("tokenWizard.labelPrompt.title", bundle: .main)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.scaled(size: 22, weight: .semibold))
                 .tracking(-0.44)
                 .foregroundStyle(FPColor.text)
             Text("tokenWizard.labelPrompt.body", bundle: .main)
-                .font(.system(size: 13))
+                .font(.scaled(size: 13))
                 .foregroundStyle(FPColor.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -616,10 +616,10 @@ private struct LabelPromptStep: View {
                 if let accountHint {
                     HStack(spacing: 8) {
                         Image(systemName: "building.2")
-                            .font(.system(size: 12))
+                            .font(.scaled(size: 12))
                             .foregroundStyle(FPColor.accent)
                         Text(accountHint)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.scaled(size: 12, design: .monospaced))
                             .foregroundStyle(FPColor.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -644,9 +644,9 @@ private struct LabelPromptStep: View {
                         HStack(spacing: 6) {
                             Text("action.continue", bundle: .main)
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.scaled(size: 11, weight: .bold))
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.scaled(size: 13, weight: .semibold))
                         .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -685,7 +685,7 @@ private struct LabelPromptStep: View {
                         .fill(FPColor.ok.opacity(0.15))
                         .frame(width: 28, height: 28)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.scaled(size: 12, weight: .bold))
                         .foregroundStyle(FPColor.ok)
                 }
                 Text("tokenWizard.labelPrompt.title", bundle: .main)
@@ -701,7 +701,7 @@ private struct LabelPromptStep: View {
                         .font(.footnote)
                         .foregroundStyle(FPColor.accent)
                     Text(accountHint)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.scaled(size: 12, design: .monospaced))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -771,7 +771,7 @@ private struct MissingScopeStep: View {
                     .fill(FPColor.warn.opacity(0.18))
                     .frame(width: 64, height: 64)
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(.scaled(size: 28, weight: .semibold))
                     .foregroundStyle(FPColor.warn)
             }
             .padding(.top, 8)
@@ -818,7 +818,7 @@ private struct FailureStep: View {
                     .fill(FPColor.err.opacity(0.18))
                     .frame(width: 64, height: 64)
                 Image(systemName: "xmark.octagon.fill")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(.scaled(size: 28, weight: .semibold))
                     .foregroundStyle(FPColor.err)
             }
             .padding(.top, 8)
@@ -856,7 +856,7 @@ private struct SuccessStep: View {
                     .fill(FPColor.ok.opacity(0.15))
                     .frame(width: 96, height: 96)
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 54, weight: .regular))
+                    .font(.scaled(size: 54, weight: .regular))
                     .foregroundStyle(FPColor.ok)
             }
             .padding(.top, 16)

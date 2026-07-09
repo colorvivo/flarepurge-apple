@@ -202,7 +202,7 @@ private struct InspectorPlaceholder: View {
                         .fill(.primary.opacity(0.04))
                         .frame(width: 84, height: 84)
                     Image(systemName: "flame")
-                        .font(.system(size: 36, weight: .regular))
+                        .font(.scaled(size: 36, weight: .regular))
                         #if os(macOS)
                         .foregroundStyle(FPColor.accent.opacity(0.85))
                         #else
@@ -217,7 +217,7 @@ private struct InspectorPlaceholder: View {
                                      defaultValue: "Ready"))
                 #endif
                 Text("inspector.placeholder", bundle: .main)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.scaled(size: 18, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text("inspector.placeholder.subtitle", bundle: .main)
                     .font(.subheadline)

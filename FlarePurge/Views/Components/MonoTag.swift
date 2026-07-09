@@ -15,11 +15,11 @@ struct MonoTag: View {
         HStack(spacing: 6) {
             if let prefix {
                 Text(prefix)
-                    .font(.system(size: size, weight: weight, design: .monospaced))
+                    .font(.scaled(size: size, weight: weight, design: .monospaced))
                     .foregroundStyle(color.opacity(0.7))
             }
             Text(upper ? text.uppercased() : text)
-                .font(.system(size: size, weight: weight, design: .monospaced))
+                .font(.scaled(size: size, weight: weight, design: .monospaced))
                 .tracking(upper ? 0.1 * size : 0.02 * size)
                 .foregroundStyle(color)
         }
@@ -58,7 +58,7 @@ struct FPStatusPill: View {
                 .fill(color)
                 .frame(width: 5, height: 5)
             Text(label.uppercased())
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(.scaled(size: 10, weight: .semibold, design: .monospaced))
                 .tracking(0.6)
                 .foregroundStyle(color)
         }

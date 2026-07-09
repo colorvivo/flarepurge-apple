@@ -71,19 +71,19 @@ struct CustomAboutView: View {
                 Text("Purge")
                     .foregroundStyle(FPColor.text)
             }
-            .font(.system(size: 24, weight: .semibold))
+            .font(.scaled(size: 24, weight: .semibold))
             .tracking(-0.48)
             .padding(.top, 22)
             .padding(.bottom, 4)
 
             Text(Bundle.main.displayVersion + " · macOS 13+")
-                .font(.system(size: 12, design: .monospaced))
+                .font(.scaled(size: 12, design: .monospaced))
                 .tracking(0.48)
                 .foregroundStyle(FPColor.textMuted)
                 .textSelection(.enabled)
 
             Text("about.description", bundle: .main)
-                .font(.system(size: 13))
+                .font(.scaled(size: 13))
                 .foregroundStyle(FPColor.textDim)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
@@ -115,11 +115,11 @@ struct CustomAboutView: View {
                                  defaultValue: "Published by"),
                     prefix: nil)
             Text("Color Vivo Internet, SL")
-                .font(.system(size: 13, weight: .medium))
+                .font(.scaled(size: 13, weight: .medium))
                 .foregroundStyle(FPColor.text)
                 .padding(.top, 0)
             Text("mac.about.madeWith", bundle: .main)
-                .font(.system(size: 11))
+                .font(.scaled(size: 11))
                 .foregroundStyle(FPColor.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -143,7 +143,7 @@ struct CustomAboutView: View {
         if let u = URL(string: url) {
             Link(destination: u) {
                 Text(key)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.scaled(size: 12, weight: .medium))
                     .foregroundStyle(FPColor.accent)
             }
             .buttonStyle(.plain)
@@ -159,7 +159,7 @@ struct CustomAboutView: View {
             Text("mac.about.disclaimer", bundle: .main)
                 .textCase(.uppercase)
         }
-        .font(.system(size: 10, weight: .medium, design: .monospaced))
+        .font(.scaled(size: 10, weight: .medium, design: .monospaced))
         .tracking(0.8)
         .foregroundStyle(FPColor.textMutedDim)
     }
@@ -181,14 +181,14 @@ private struct SpecRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Text(label.uppercased())
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.scaled(size: 10.5, weight: .semibold, design: .monospaced))
                 .tracking(0.84)
                 .foregroundStyle(FPColor.textMutedDim)
                 .frame(width: 130, alignment: .leading)
                 .padding(.top, 2)
 
             valueView
-                .font(.system(size: 12.5))
+                .font(.scaled(size: 12.5))
                 .foregroundStyle(FPColor.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

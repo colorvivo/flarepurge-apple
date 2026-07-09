@@ -13,11 +13,11 @@ struct SettingRow<Trailing: View>: View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.scaled(size: 13, weight: .medium))
                     .foregroundStyle(FPColor.text)
                 if let sub {
                     Text(sub)
-                        .font(.system(size: 12))
+                        .font(.scaled(size: 12))
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -73,10 +73,10 @@ struct FPSelectChip<T: Hashable>: View {
                 Text(currentLabel)
                     .foregroundStyle(FPColor.text)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.scaled(size: 9, weight: .semibold))
                     .foregroundStyle(FPColor.textMuted)
             }
-            .font(.system(size: 12))
+            .font(.scaled(size: 12))
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(FPColor.panelSoft, in: RoundedRectangle(cornerRadius: FPRadius.sm, style: .continuous))
@@ -130,7 +130,7 @@ struct KeyboardChip: View {
 
     var body: some View {
         Text(keys)
-            .font(.system(size: 12, design: .monospaced))
+            .font(.scaled(size: 12, design: .monospaced))
             .foregroundStyle(FPColor.text)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

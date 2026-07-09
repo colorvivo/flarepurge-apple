@@ -126,7 +126,7 @@ struct ZoneTableView: View {
                     } label: {
                         Image(systemName: row.isFavorite ? "star.fill" : "star")
                             .foregroundStyle(row.isFavorite ? FPColor.accent : Color.secondary.opacity(0.5))
-                            .font(.system(size: 13))
+                            .font(.scaled(size: 13))
                             .frame(width: 18)
                     }
                     .buttonStyle(.plain)
@@ -137,7 +137,7 @@ struct ZoneTableView: View {
                         .help(ZoneStatusLabel.localized(row.status))
                         .accessibilityLabel(Text(ZoneStatusLabel.localized(row.status)))
                     Text(row.name)
-                        .font(.system(size: 13, weight: row.isFavorite ? .semibold : .regular, design: .default))
+                        .font(.scaled(size: 13, weight: row.isFavorite ? .semibold : .regular, design: .default))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -152,7 +152,7 @@ struct ZoneTableView: View {
                         .fill(FPColor.accent.opacity(0.6))
                         .frame(width: 5, height: 5)
                     Text(row.accountName)
-                        .font(.system(size: 12))
+                        .font(.scaled(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -163,7 +163,7 @@ struct ZoneTableView: View {
 
             TableColumn(Text("zoneTable.lastPurge", bundle: .main), value: \.lastPurgeDescription) { row in
                 Text(row.lastPurgeDescription)
-                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .font(.scaled(size: 12, weight: .regular, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
             .width(min: 90, ideal: 110, max: 140)
@@ -232,7 +232,7 @@ struct ZoneTableView: View {
         .overlay(alignment: .top) {
             if let refreshToast {
                 Text(refreshToast)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.scaled(size: 12, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -568,7 +568,7 @@ private struct ZoneTableHeader: View {
                 .padding(.bottom, 2)
             HStack(alignment: .firstTextBaseline) {
                 Text("zoneList.title", bundle: .main)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(size: 15, weight: .semibold))
                     .foregroundStyle(FPColor.text)
                 Spacer()
                 MonoTag(
@@ -580,7 +580,7 @@ private struct ZoneTableHeader: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.scaled(size: 11, weight: .medium))
                     .foregroundStyle(FPColor.textMutedDim)
                 TextField(
                     String(localized: "zoneList.searchHint",
@@ -588,7 +588,7 @@ private struct ZoneTableHeader: View {
                     text: $searchText
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
+                .font(.scaled(size: 11.5))
                 .foregroundStyle(FPColor.text)
                 .focused($searchFocused)
                 .onSubmit { searchFocused = false }
@@ -598,13 +598,13 @@ private struct ZoneTableHeader: View {
                         searchFocused = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.scaled(size: 11))
                             .foregroundStyle(FPColor.textMutedDim)
                     }
                     .buttonStyle(.plain)
                 }
                 Text("⌘F")
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.scaled(size: 10, design: .monospaced))
                     .foregroundStyle(FPColor.textMutedDim)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
@@ -655,7 +655,7 @@ private struct StatusTag: View {
                 .fill(active ? FPColor.ok : FPColor.warn)
                 .frame(width: 6, height: 6)
             Text(label.capitalized)
-                .font(.system(size: 11, weight: .medium))
+                .font(.scaled(size: 11, weight: .medium))
                 .foregroundStyle(active ? FPColor.ok : FPColor.warn)
         }
         .padding(.horizontal, 7)

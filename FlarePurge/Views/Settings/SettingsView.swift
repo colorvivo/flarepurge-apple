@@ -57,18 +57,18 @@ struct SettingsView: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(Color.green.opacity(0.15))
                 Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.scaled(size: 17, weight: .semibold))
                     .foregroundStyle(Color.green)
             }
             .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "ios.tokens.stayOnDevice.title",
                             defaultValue: "Tokens stay on this device"))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(String(localized: "ios.tokens.stayOnDevice.sub",
                             defaultValue: "Stored in Keychain · No backend · No tracking"))
-                    .font(.system(size: 12))
+                    .font(.scaled(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -192,14 +192,14 @@ struct SettingsRow<Trailing: View>: View {
                     .fill(tint.gradient)
                     .frame(width: 32, height: 32)
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.scaled(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                 #else
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(tint.gradient)
                     .frame(width: 28, height: 28)
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.scaled(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
                 #endif
             }
@@ -269,7 +269,7 @@ struct AccountsView: View {
                                     .fill(Color.accentColor.gradient)
                                     .frame(width: 28, height: 28)
                                 Image(systemName: "plus")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.scaled(size: 14, weight: .bold))
                                     .foregroundStyle(.white)
                             }
                             Text("accounts.add", bundle: .main)
@@ -332,7 +332,7 @@ private struct AccountRow: View {
                         .fill(isActive ? FPColor.accent : Color.secondary.opacity(0.3))
                         .frame(width: 32, height: 32)
                     Image(systemName: "key.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.scaled(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -346,7 +346,7 @@ private struct AccountRow: View {
                                     .fill(FPColor.ok)
                                     .frame(width: 5, height: 5)
                                 Text("accounts.active", bundle: .main)
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .font(.scaled(size: 10, weight: .semibold, design: .monospaced))
                                     .tracking(0.6)
                                     .foregroundStyle(FPColor.ok)
                                     .textCase(.uppercase)
@@ -367,7 +367,7 @@ private struct AccountRow: View {
                 Spacer()
                 Button(action: onRename) {
                     Image(systemName: "pencil")
-                        .font(.system(size: 13))
+                        .font(.scaled(size: 13))
                         .foregroundStyle(.secondary)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
@@ -422,7 +422,7 @@ struct AboutView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
                     .listRowBackground(Color.clear)
                 Text("mac.about.disclaimer", bundle: .main)
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(.scaled(size: 9, weight: .medium, design: .monospaced))
                     .tracking(1.0)
                     .foregroundStyle(.tertiary)
                     .textCase(.uppercase)

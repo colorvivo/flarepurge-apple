@@ -117,7 +117,7 @@ struct ZoneDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(zone.name)
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(.scaled(size: 30, weight: .semibold))
                         .tracking(-0.75)
                         .foregroundStyle(FPColor.text)
                         .textSelection(.enabled)
@@ -143,7 +143,7 @@ struct ZoneDetailView: View {
                         localized: "mac.zoneDetail.accountOwned",
                         defaultValue: "%@'s Account"
                     ), accountName))
-                        .font(.system(size: 12))
+                        .font(.scaled(size: 12))
                         .foregroundStyle(FPColor.textMuted)
                 }
             }
@@ -206,11 +206,11 @@ struct ZoneDetailView: View {
     private func macMetaCell(label: String, value: String, mono: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .font(.scaled(size: 9, weight: .semibold, design: .monospaced))
                 .tracking(0.9)
                 .foregroundStyle(FPColor.textMutedDim)
             Text(value)
-                .font(mono ? .system(size: 12.5, design: .monospaced) : .system(size: 12.5))
+                .font(mono ? .scaled(size: 12.5, design: .monospaced) : .scaled(size: 12.5))
                 .foregroundStyle(FPColor.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -230,13 +230,13 @@ struct ZoneDetailView: View {
                 ZStack {
                     Circle().fill(Color.accentColor.opacity(0.12)).frame(width: 56, height: 56)
                     Image(systemName: "globe")
-                        .font(.system(size: 26, weight: .regular))
+                        .font(.scaled(size: 26, weight: .regular))
                         .foregroundStyle(Color.accentColor)
                 }
                 #endif
                 VStack(alignment: .leading, spacing: 6) {
                     Text(zone.name)
-                        .font(.system(size: 24, weight: .heavy))
+                        .font(.scaled(size: 24, weight: .heavy))
                         .tracking(-0.5)
                         .textSelection(.enabled)
                         .lineLimit(2)
@@ -255,7 +255,7 @@ struct ZoneDetailView: View {
                         #endif
                         if let accountName = zone.accountName {
                             Text(accountName)
-                                .font(.system(size: 12))
+                                .font(.scaled(size: 12))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -414,7 +414,7 @@ struct ZoneDetailView: View {
         case .success(let id, _):
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 22))
+                    .font(.scaled(size: 22))
                     .foregroundStyle(.white, FPColor.ok)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(purgeState.successDescription)
@@ -437,7 +437,7 @@ struct ZoneDetailView: View {
         case .failure(let message):
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 22))
+                    .font(.scaled(size: 22))
                     .foregroundStyle(.white, FPColor.err)
                 Text(message)
                     .font(.subheadline)
@@ -492,15 +492,15 @@ struct ZoneDetailView: View {
                     .fill(FPColor.iOS.accent.opacity(0.15))
                     .frame(width: 28, height: 28)
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.scaled(size: 12, weight: .semibold))
                     .foregroundStyle(FPColor.iOS.accent)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(eventTitle(event))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.scaled(size: 14, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(event.timestamp.formatted(.relative(presentation: .numeric)))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.scaled(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -607,7 +607,7 @@ private struct ActionCard: View {
                         .fill(tint.gradient)
                         .frame(width: 44, height: 44)
                     Image(systemName: icon)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.scaled(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 3) {

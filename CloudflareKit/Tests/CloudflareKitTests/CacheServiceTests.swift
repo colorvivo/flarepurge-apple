@@ -80,6 +80,80 @@ final class CacheServiceTests: XCTestCase {
         XCTAssertEqual(batch.chunks[2].isSuccess, true)
         XCTAssertNotNil(batch.firstFailure)
     }
+
+    // MARK: - Payload targeting (a wrong purge fails silently and destructively)
+
+    func test_purgeEverything_targetsZonePath_andSendsOnlyPurgeEverything() async throws {
+        let captured = CapturedValue<URLRequest?>()
+        MockURLProtocol.handler = { request in
+            captured.value = request
+            return try .fixture("purge_success")
+        }
+        _ = try await makeService().purgeEverything(zoneID: "zone_XYZ")
+        let req = try XCTUnwrap(captured.value ?? nil)
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertTrue(req.url?.path.hasSuffix("/zones/zone_XYZ/purge_cache") ?? false,
+                      "zone id must be in the request path, got \(req.url?.path ?? "nil")")
+        let body = try JSONDecoder().decode(PurgeBody.self, from: try XCTUnwrap(req.body))
+        XCTAssertEqual(body.purge_everything, true)
+        XCTAssertNil(body.files, "purge_everything must not carry a files list")
+        XCTAssertNil(body.hosts, "purge_everything must not carry a hosts list")
+    }
+
+    func test_purgeHosts_sendsExactHostsBody_andTargetsZonePath() async throws {
+        let captured = CapturedValue<URLRequest?>()
+        MockURLProtocol.handler = { request in
+            captured.value = request
+            return try .fixture("purge_success")
+        }
+        _ = try await makeService().purgeHosts(zoneID: "zone_id_1", hosts: ["a.example.com", "b.example.com"])
+        let req = try XCTUnwrap(captured.value ?? nil)
+        XCTAssertTrue(req.url?.path.hasSuffix("/zones/zone_id_1/purge_cache") ?? false)
+        let body = try JSONDecoder().decode(PurgeBody.self, from: try XCTUnwrap(req.body))
+        XCTAssertEqual(body.hosts, ["a.example.com", "b.example.com"])
+        XCTAssertNil(body.purge_everything, "a hosts purge must never set purge_everything")
+        XCTAssertNil(body.files)
+    }
+
+    func test_purgeURLs_sendsEveryURLExactlyOnce_acrossChunks_andTargetsZonePath() async throws {
+        let collector = RequestCollector()
+        MockURLProtocol.handler = { request in
+            collector.add(request)
+            return try .fixture("purge_success")
+        }
+        let urls = (0..<35).map { "https://example.com/\($0).css" }   // 30 + 5 → 2 chunks
+        _ = try await makeService().purgeURLs(zoneID: "zone_id_1", urls: urls)
+
+        let requests = collector.requests
+        XCTAssertEqual(requests.count, 2)
+        var sent: [String] = []
+        for req in requests {
+            XCTAssertTrue(req.url?.path.hasSuffix("/zones/zone_id_1/purge_cache") ?? false)
+            let body = try JSONDecoder().decode(PurgeBody.self, from: try XCTUnwrap(req.body))
+            XCTAssertNil(body.purge_everything, "a URL purge must never set purge_everything")
+            XCTAssertNil(body.hosts)
+            sent += try XCTUnwrap(body.files)
+        }
+        // The exact set the user selected must be sent — nothing dropped, duplicated, or altered.
+        XCTAssertEqual(sent.sorted(), urls.sorted())
+        XCTAssertEqual(sent.count, 35)
+    }
+}
+
+/// Mirrors the JSON that `CachePurgeRequest` encodes, so tests assert on the
+/// wire payload rather than trusting the model.
+private struct PurgeBody: Decodable {
+    let purge_everything: Bool?
+    let files: [String]?
+    let hosts: [String]?
+}
+
+/// Thread-safe accumulator for capturing every chunked request in a purge.
+final class RequestCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [URLRequest] = []
+    func add(_ request: URLRequest) { lock.lock(); _requests.append(request); lock.unlock() }
+    var requests: [URLRequest] { lock.lock(); defer { lock.unlock() }; return _requests }
 }
 
 extension URLRequest {

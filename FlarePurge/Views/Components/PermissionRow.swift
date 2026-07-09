@@ -14,15 +14,15 @@ struct PermissionRow: View {
                     .fill((granted ? FPColor.ok : FPColor.textMutedDim).opacity(0.13))
                     .frame(width: 18, height: 18)
                 Image(systemName: granted ? "checkmark" : "minus")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.scaled(size: 10, weight: .bold))
                     .foregroundStyle(granted ? FPColor.ok : FPColor.textMutedDim)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.scaled(size: 12.5, design: .monospaced))
                     .foregroundStyle(FPColor.text)
                 Text(description)
-                    .font(.system(size: 11))
+                    .font(.scaled(size: 11))
                     .foregroundStyle(FPColor.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -69,10 +69,10 @@ struct PermissionCard: View {
     private var minimumPrivilegeCallout: some View {
         HStack(alignment: .top, spacing: 6) {
             Text("Minimum privilege.")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.scaled(size: 11.5, weight: .semibold))
                 .foregroundStyle(FPColor.ok)
             Text("mac.perm.minimum", bundle: .main)
-                .font(.system(size: 11.5))
+                .font(.scaled(size: 11.5))
                 .foregroundStyle(FPColor.textDim)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)

@@ -18,7 +18,7 @@ struct MacStatusBar: View {
             Text("mac.status.keychain", bundle: .main)
                 .foregroundStyle(FPColor.textMuted)
         }
-        .font(.system(size: 11, design: .monospaced))
+        .font(.scaled(size: 11, design: .monospaced))
         .tracking(0.44)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 28)

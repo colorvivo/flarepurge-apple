@@ -37,12 +37,12 @@ struct AddAPIKeyIOSView: View {
                         IOSOverline(text: "Credentials")
                         Text(String(localized: "ios.addKey.title",
                                     defaultValue: "Paste your token."))
-                            .font(.system(size: 28, weight: .heavy))
+                            .font(.scaled(size: 28, weight: .heavy))
                             .tracking(-0.6)
                             .foregroundStyle(.primary)
                         Text(String(localized: "ios.addKey.body",
                                     defaultValue: "We verify it with Cloudflare, store it in the Keychain, and never send it anywhere else."))
-                            .font(.system(size: 14))
+                            .font(.scaled(size: 14))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -64,7 +64,7 @@ struct AddAPIKeyIOSView: View {
                         .textFieldStyle(.plain)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
-                        .font(.system(size: 16))
+                        .font(.scaled(size: 16))
                         .foregroundStyle(.primary)
                     }
                     .padding(.horizontal, 16)
@@ -97,14 +97,14 @@ struct AddAPIKeyIOSView: View {
                             .textFieldStyle(.plain)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                            .font(.system(size: 15, design: .monospaced))
+                            .font(.scaled(size: 15, design: .monospaced))
                             .foregroundStyle(.primary)
 
                             Button {
                                 reveal.toggle()
                             } label: {
                                 Image(systemName: reveal ? "eye.slash" : "eye")
-                                    .font(.system(size: 15))
+                                    .font(.scaled(size: 15))
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
@@ -125,10 +125,10 @@ struct AddAPIKeyIOSView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "doc.on.clipboard")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.scaled(size: 14, weight: .semibold))
                             Text(String(localized: "tokenWizard.paste.cta",
                                         defaultValue: "Paste from clipboard"))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.scaled(size: 15, weight: .semibold))
                         }
                         .foregroundStyle(FPColor.iOS.accent)
                         .frame(maxWidth: .infinity)
@@ -185,7 +185,7 @@ struct AddAPIKeyIOSView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(FPColor.iOS.red)
                             Text(errorMessage)
-                                .font(.system(size: 13))
+                                .font(.scaled(size: 13))
                                 .foregroundStyle(.primary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -243,7 +243,7 @@ struct AddAPIKeyIOSView: View {
                 Spacer()
                 if let hint {
                     Text(hint)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.scaled(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -266,15 +266,15 @@ struct AddAPIKeyIOSView: View {
                     .fill(FPColor.iOS.green.opacity(0.15))
                     .frame(width: 22, height: 22)
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.scaled(size: 11, weight: .bold))
                     .foregroundStyle(FPColor.iOS.green)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 14, weight: .medium, design: .monospaced))
+                    .font(.scaled(size: 14, weight: .medium, design: .monospaced))
                     .foregroundStyle(.primary)
                 Text(desc)
-                    .font(.system(size: 12))
+                    .font(.scaled(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

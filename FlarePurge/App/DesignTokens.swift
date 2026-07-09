@@ -24,7 +24,8 @@ enum FPColor {
     static let text         = Color.dyn(light: 0x1C1C1E, dark: 0xE6E9EE)
     static let textDim      = Color.dyn(light: 0x3C3C43, dark: 0xB8BEC8)
     static let textMuted    = Color.dyn(light: 0x6B6B6E, dark: 0x7E8793)
-    static let textMutedDim = Color.dyn(light: 0xA0A0A2, dark: 0x5A6270)
+    // light darkened 0xA0A0A2 → 0x6E6E73 for WCAG AA (2.6:1 → 5.1:1 on white).
+    static let textMutedDim = Color.dyn(light: 0x6E6E73, dark: 0x5A6270)
 
     // Accent — brand orange reads the same in both modes.
     static let accent       = Color(hex: 0xF38020)
@@ -36,7 +37,8 @@ enum FPColor {
     // Semantic — dark variants are slightly brighter; light ones are darker
     // so contrast holds on white panels.
     static let ok           = Color.dyn(light: 0x248A5B, dark: 0x3FB77B)
-    static let warn         = Color.dyn(light: 0xB88218, dark: 0xE8B84E)
+    // light darkened 0xB88218 → 0x876000 for WCAG AA (3.4:1 → 5.7:1 on white).
+    static let warn         = Color.dyn(light: 0x876000, dark: 0xE8B84E)
     static let err          = Color.dyn(light: 0xC2252A, dark: 0xE5484D)
     static let info         = Color.dyn(light: 0x2E6FB8, dark: 0x4A90E2)
 
@@ -70,8 +72,10 @@ enum FPColor {
         static let borderSoft = Color.dyn(light: 0xE5E5EA, dark: 0x1F232A)
         static let text       = Color.dyn(light: 0x000000, dark: 0xFFFFFF)
         static let textDim    = Color.dyn(light: 0x3C3C43, dark: 0xC7CAD1)
-        static let muted      = Color.dyn(light: 0x8E8E93, dark: 0x8A8F99)
-        static let mutedDim   = Color.dyn(light: 0xC7C7CC, dark: 0x5C6068)
+        // light values darkened for WCAG AA on white cards:
+        // muted 0x8E8E93 (3.3:1) → 0x6C6C71 (5.2:1); mutedDim 0xC7C7CC (1.7:1) → 0x6E6E73 (5.1:1).
+        static let muted      = Color.dyn(light: 0x6C6C71, dark: 0x8A8F99)
+        static let mutedDim   = Color.dyn(light: 0x6E6E73, dark: 0x5C6068)
         static let accent     = Color(hex: 0xF38020)
         static let accentHot  = Color(hex: 0xFF5C00)
         static let accentSoft = Color.dyn(light: 0xFFF1E3, dark: 0x2A1B0E)
@@ -180,4 +184,28 @@ enum FPFont {
     static let monoLabel = mono(10, weight: .medium)
     static let monoTag = mono(11, weight: .medium)
     static let monoData = mono(12)
+}
+
+extension Font {
+    /// Dynamic-Type-scaling drop-in for `.system(size:weight:design:)`.
+    ///
+    /// The UI uses fixed point sizes throughout, and `.system(size:)` does NOT
+    /// scale with the user's Dynamic Type setting — so accessibility sizes (up
+    /// to AX5) were being ignored. `scaled(size:)` runs the point size through
+    /// `UIFontMetrics` (anchored to `.body`), read at call time; SwiftUI
+    /// re-evaluates `body` when Dynamic Type changes, so text tracks the
+    /// setting. At the default size (`.large`) the multiplier is 1.0, so the
+    /// design is pixel-identical until the user opts into larger text. macOS has
+    /// no Dynamic Type, so the raw size is preserved there.
+    ///
+    /// The parameter labels mirror `.system(...)` exactly so call sites are a
+    /// one-token swap (`.system(size:` → `.scaled(size:`).
+    static func scaled(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        #if canImport(UIKit)
+        let scaledSize = UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
+        return .system(size: scaledSize, weight: weight, design: design)
+        #else
+        return .system(size: size, weight: weight, design: design)
+        #endif
+    }
 }

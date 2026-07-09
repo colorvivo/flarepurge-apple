@@ -17,7 +17,7 @@ struct PurgeConfirmView: View {
                     .fill(FPColor.accent.opacity(0.14))
                     .frame(width: 84, height: 84)
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 40, weight: .regular))
+                    .font(.scaled(size: 40, weight: .regular))
                     .foregroundStyle(FPColor.accent)
             }
             .padding(.top, 12)
@@ -29,12 +29,12 @@ struct PurgeConfirmView: View {
                         defaultValue: "Purge \(zone.name)?"
                     )
                 )
-                .font(.system(size: 22, weight: .semibold))
+                .font(.scaled(size: 22, weight: .semibold))
                 .tracking(-0.3)
                 .multilineTextAlignment(.center)
 
                 Text("purgeConfirm.body", bundle: .main)
-                    .font(.system(size: 13))
+                    .font(.scaled(size: 13))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -43,10 +43,10 @@ struct PurgeConfirmView: View {
 
             HStack(alignment: .center, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
+                    .font(.scaled(size: 12))
                     .foregroundStyle(FPColor.warn)
                 Text("mac.purge.undoable", bundle: .main)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(.scaled(size: 11, weight: .medium, design: .monospaced))
                     .tracking(0.6)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
