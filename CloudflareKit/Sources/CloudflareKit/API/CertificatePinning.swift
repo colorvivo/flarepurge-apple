@@ -61,33 +61,57 @@ public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sen
         }
 
         let host = challenge.protectionSpace.host
-        guard enabled, let expectedHashes = pinnedHosts.hostToSPKIHashes[host] else {
+
+        // Applicability fast-path: if pinning does not govern this host, defer
+        // to system trust without doing any of the SecTrust work below.
+        guard enabled, pinnedHosts.hostToSPKIHashes[host] != nil else {
             completionHandler(.performDefaultHandling, nil)
             return
         }
 
+        // Trust must chain to a system-trusted anchor regardless of pinning.
         var error: CFError?
-        let trusted = SecTrustEvaluateWithError(serverTrust, &error)
-        guard trusted else {
+        guard SecTrustEvaluateWithError(serverTrust, &error),
+              let chain = SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate]
+        else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
 
-        guard let chain = SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate] else {
-            completionHandler(.cancelAuthenticationChallenge, nil)
-            return
-        }
+        let chainHashes = chain.compactMap(Self.spkiSHA256(of:))
 
-        let matched = chain.contains { cert in
-            guard let spkiHash = Self.spkiSHA256(of: cert) else { return false }
-            return expectedHashes.contains(spkiHash)
-        }
-
-        if matched {
+        switch verdict(host: host, chainSPKIHashes: chainHashes) {
+        case .pinnedMatch:
             completionHandler(.useCredential, URLCredential(trust: serverTrust))
-        } else {
+        case .pinnedMismatch:
             completionHandler(.cancelAuthenticationChallenge, nil)
+        case .notApplicable:
+            // Unreachable given the guard above; fail safe to default handling.
+            completionHandler(.performDefaultHandling, nil)
         }
+    }
+
+    /// The pinning decision for a host, given the SPKI hashes present in its
+    /// (already trust-validated) certificate chain.
+    enum PinningVerdict: Equatable {
+        /// Pinning does not govern this host — defer to system trust.
+        case notApplicable
+        /// Pinning governs this host and a pinned SPKI was found in the chain.
+        case pinnedMatch
+        /// Pinning governs this host but no pinned SPKI was found — reject.
+        case pinnedMismatch
+    }
+
+    /// Pure, synchronous pinning verdict, deliberately isolated from the
+    /// `SecTrust` machinery (which cannot be fabricated in a unit test without
+    /// a live TLS handshake). This is the branch a reviewer flagged as
+    /// untested: inverting the match test below now fails
+    /// `CertificatePinningTests.test_verdict_*`.
+    func verdict(host: String, chainSPKIHashes: [String]) -> PinningVerdict {
+        guard enabled, let expectedHashes = pinnedHosts.hostToSPKIHashes[host] else {
+            return .notApplicable
+        }
+        return chainSPKIHashes.contains(where: expectedHashes.contains) ? .pinnedMatch : .pinnedMismatch
     }
 
     /// Computes `SHA256(SubjectPublicKeyInfo)` of a certificate's public key,

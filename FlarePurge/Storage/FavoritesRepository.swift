@@ -25,6 +25,10 @@ final class FavoritesRepository: @unchecked Sendable {
     private let local: UserDefaults
     private let cloudFactory: (@Sendable () -> CloudKitDatabaseProviding?)?
     private let cloudLock = NSLock()
+    /// Serialises the local read-modify-write of the favorites set so that two
+    /// concurrent `setFavorite`/`reconcile` calls cannot interleave and drop an
+    /// update (last-writer-wins on a stale snapshot). Never held across `await`.
+    private let defaultsLock = NSLock()
     private var _cloud: CloudKitDatabaseProviding?
     private let key = "flarepurge.favoriteZoneIDs.v1"
 
@@ -55,7 +59,21 @@ final class FavoritesRepository: @unchecked Sendable {
     }
 
     func currentIDs() -> Set<String> {
+        defaultsLock.lock(); defer { defaultsLock.unlock() }
+        return unlockedIDs()
+    }
+
+    private func unlockedIDs() -> Set<String> {
         Set((local.array(forKey: key) as? [String]) ?? [])
+    }
+
+    /// Atomically reads, transforms and writes the favorites set under
+    /// `defaultsLock` so concurrent callers can't clobber each other's writes.
+    private func mutateLocal(_ transform: (inout Set<String>) -> Void) {
+        defaultsLock.lock(); defer { defaultsLock.unlock() }
+        var ids = unlockedIDs()
+        transform(&ids)
+        local.set(Array(ids), forKey: key)
     }
 
     /// Sets the favorite status for `zoneID`. Writes UserDefaults first (so
@@ -63,13 +81,13 @@ final class FavoritesRepository: @unchecked Sendable {
     /// then pushes the change to CloudKit. Cloud failures are logged and
     /// swallowed — the local source of truth stays consistent.
     func setFavorite(zoneID: String, isFavorite: Bool) async {
-        var ids = currentIDs()
-        if isFavorite {
-            ids.insert(zoneID)
-        } else {
-            ids.remove(zoneID)
+        mutateLocal { ids in
+            if isFavorite {
+                ids.insert(zoneID)
+            } else {
+                ids.remove(zoneID)
+            }
         }
-        local.set(Array(ids), forKey: key)
 
         guard let cloud else { return }
         do {
@@ -90,8 +108,7 @@ final class FavoritesRepository: @unchecked Sendable {
         guard let cloud else { return }
         do {
             let remote = Set(try await cloud.fetchFavoriteZoneIDs())
-            let merged = remote.union(currentIDs())
-            local.set(Array(merged), forKey: key)
+            mutateLocal { $0.formUnion(remote) }
         } catch {
             ErrorDisplay.log(error, operation: "favorites.reconcile")
         }
@@ -110,14 +127,22 @@ final class CloudKitFavoritesDatabase: CloudKitDatabaseProviding {
     }
 
     func fetchFavoriteZoneIDs() async throws -> [String] {
+        var ids: [String] = []
         let query = CKQuery(recordType: recordType, predicate: NSPredicate(value: true))
-        let (matchResults, _) = try await database.records(matching: query)
-        return matchResults.compactMap { _, result in
-            if case .success(let record) = result {
-                return record["zoneID"] as? String
+        var response = try await database.records(matching: query)
+        while true {
+            for (_, result) in response.matchResults {
+                if case .success(let record) = result, let zoneID = record["zoneID"] as? String {
+                    ids.append(zoneID)
+                }
             }
-            return nil
+            // Follow the cursor: `records(matching:)` returns at most one page
+            // (CKQueryOperation.maximumResults). Without this a user with more
+            // favorites than the page size would only ever sync the first page.
+            guard let cursor = response.queryCursor else { break }
+            response = try await database.records(continuingMatchFrom: cursor)
         }
+        return ids
     }
 
     func addFavorite(zoneID: String) async throws {

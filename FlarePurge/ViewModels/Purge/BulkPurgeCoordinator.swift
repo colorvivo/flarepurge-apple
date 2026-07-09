@@ -33,6 +33,10 @@ final class BulkPurgeCoordinator {
     }
 
     func prepare(zones: [Zone]) {
+        // Never swap the backing array out from under an in-flight `run()`: the
+        // task group captures an iterator over `entries.indices`, so replacing
+        // `entries` mid-run could index past the end of the new array (crash).
+        guard !isRunning else { return }
         entries = zones.map { Entry(zone: $0, state: .pending) }
     }
 
@@ -46,8 +50,11 @@ final class BulkPurgeCoordinator {
         await withTaskGroup(of: (String, ZoneState).self) { group in
             var iterator = entries.indices.makeIterator()
 
+            // Seed up to maxConcurrent zones, stopping early if the enclosing
+            // task was cancelled. Cooperative cancellation stops scheduling new
+            // work while in-flight purges finish and record their outcome.
             for _ in 0..<maxConcurrent {
-                guard let index = iterator.next() else { break }
+                guard !Task.isCancelled, let index = iterator.next() else { break }
                 let zoneID = entries[index].zone.id
                 entries[index].state = .inflight
                 group.addTask { (zoneID, await Self.purge(zoneID: zoneID, using: cacheService)) }
@@ -57,11 +64,11 @@ final class BulkPurgeCoordinator {
                 if let idx = entries.firstIndex(where: { $0.id == zoneID }) {
                     entries[idx].state = outcome
                 }
-                if let next = iterator.next() {
-                    let nextID = entries[next].zone.id
-                    entries[next].state = .inflight
-                    group.addTask { (nextID, await Self.purge(zoneID: nextID, using: cacheService)) }
-                }
+                // Refill from the queue unless cancelled.
+                guard !Task.isCancelled, let next = iterator.next() else { continue }
+                let nextID = entries[next].zone.id
+                entries[next].state = .inflight
+                group.addTask { (nextID, await Self.purge(zoneID: nextID, using: cacheService)) }
             }
         }
     }

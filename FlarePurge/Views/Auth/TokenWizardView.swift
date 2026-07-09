@@ -378,8 +378,8 @@ private struct PasteTokenStep: View {
             // Dashed form preview card (mock5 style)
             VStack(alignment: .leading, spacing: 16) {
                 ApiKeyTokenField(
-                    label: "api token",
-                    hint: "verified against /user/tokens/verify",
+                    label: String(localized: "tokenWizard.tokenField.label", defaultValue: "api token"),
+                    hint: String(localized: "tokenWizard.tokenField.hint", defaultValue: "verified against /user/tokens/verify"),
                     placeholder: "wT••••••••••••••••••",
                     token: $tokenInput
                 )
@@ -633,8 +633,8 @@ private struct LabelPromptStep: View {
                 }
 
                 ApiKeyTextField(
-                    label: "label",
-                    placeholder: "e.g. Acme Corp",
+                    label: String(localized: "tokenWizard.labelField.label", defaultValue: "label"),
+                    placeholder: String(localized: "tokenWizard.labelField.placeholder", defaultValue: "e.g. Acme Corp"),
                     value: $label
                 )
 

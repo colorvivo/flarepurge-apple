@@ -99,6 +99,47 @@ final class CertificatePinningTests: XCTestCase {
         wait(for: [exp], timeout: 10)
     }
 
+    // MARK: - Verdict (the pure decision, testable without a live handshake)
+
+    private func makeDelegate(enabled: Bool) -> CertificatePinningDelegate {
+        CertificatePinningDelegate(
+            pinnedHosts: .init(hostToSPKIHashes: ["api.cloudflare.com": ["PIN_A", "PIN_B"]]),
+            enabled: enabled
+        )
+    }
+
+    func test_verdict_chainContainsPinnedHash_isPinnedMatch() {
+        let delegate = makeDelegate(enabled: true)
+        // A real chain hash plus one of our pins.
+        let verdict = delegate.verdict(host: "api.cloudflare.com", chainSPKIHashes: ["leaf_xyz", "PIN_B"])
+        XCTAssertEqual(verdict, .pinnedMatch)
+    }
+
+    func test_verdict_chainMissingPinnedHash_isPinnedMismatch() {
+        let delegate = makeDelegate(enabled: true)
+        // Trusted chain, but none of its SPKIs are pinned → must reject.
+        let verdict = delegate.verdict(host: "api.cloudflare.com", chainSPKIHashes: ["leaf_xyz", "intermediate_qrs"])
+        XCTAssertEqual(verdict, .pinnedMismatch)
+    }
+
+    func test_verdict_emptyChain_isPinnedMismatch() {
+        // Fail closed: an empty chain never matches a pin.
+        let delegate = makeDelegate(enabled: true)
+        XCTAssertEqual(delegate.verdict(host: "api.cloudflare.com", chainSPKIHashes: []), .pinnedMismatch)
+    }
+
+    func test_verdict_disabled_isNotApplicable_evenWithMatchingHash() {
+        // With pinning off, even a chain that WOULD match must defer, never
+        // reject — this is the kill-switch escape hatch.
+        let delegate = makeDelegate(enabled: false)
+        XCTAssertEqual(delegate.verdict(host: "api.cloudflare.com", chainSPKIHashes: ["PIN_A"]), .notApplicable)
+    }
+
+    func test_verdict_unknownHost_isNotApplicable() {
+        let delegate = makeDelegate(enabled: true)
+        XCTAssertEqual(delegate.verdict(host: "example.org", chainSPKIHashes: ["PIN_A"]), .notApplicable)
+    }
+
     func test_nonServerTrustChallenge_performsDefaultHandling() {
         let delegate = CertificatePinningDelegate(enabled: true)
         let exp = expectation(description: "challenge")

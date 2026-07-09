@@ -68,7 +68,7 @@ struct PermissionCard: View {
 
     private var minimumPrivilegeCallout: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text("Minimum privilege.")
+            Text(String(localized: "mac.perm.minimum.label", defaultValue: "Minimum privilege."))
                 .font(.scaled(size: 11.5, weight: .semibold))
                 .foregroundStyle(FPColor.ok)
             Text("mac.perm.minimum", bundle: .main)

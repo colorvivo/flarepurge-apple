@@ -13,7 +13,7 @@ struct AccountSwitcherSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IOSOverline(text: "Switch account", color: FPColor.iOS.mutedDim)
+            IOSOverline(text: String(localized: "accountSwitcher.eyebrow", defaultValue: "Switch account"), color: FPColor.iOS.mutedDim)
                 .padding(.horizontal, 20)
                 .padding(.top, 22)
                 .padding(.bottom, 14)

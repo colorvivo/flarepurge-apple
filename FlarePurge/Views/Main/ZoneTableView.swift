@@ -183,7 +183,7 @@ struct ZoneTableView: View {
                         Button {
                             selectedZone = item.zone
                         } label: {
-                            Label("Open in inspector", systemImage: "sidebar.trailing")
+                            Label(String(localized: "zoneTable.context.openInInspector", defaultValue: "Open in inspector"), systemImage: "sidebar.trailing")
                         }
                     }
             }

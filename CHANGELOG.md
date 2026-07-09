@@ -6,6 +6,41 @@ All notable changes to the user-facing behavior of FlarePurge are recorded here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [SemVer 2.0.0](https://semver.org/).
 
+## [1.7.3] — 2026-07-09 _(hardening after specialist review)_
+
+A robustness pass following a specialist board review (security, correctness, performance, accessibility). The focus is operational security, bulk-purge reliability and favorites sync; the only directly visible changes are accessibility improvements.
+
+### Security
+- **Remote certificate-pinning kill switch** operationalized: at launch the app reads `flarepurge.com/status.json` (over unpinned TLS) and can disable pinning remotely if Cloudflare rotates to a CA outside the 3 pinned SPKIs — this prevents every installed copy from being bricked until an App Store update ships. Fail-safe: pinning defaults ON. New SPKI drift check in CI.
+- **CWE-532**: server error messages are no longer written to logs at `.public` privacy. Only a PII-free diagnostic code (`serverError(status:cfCode:)`) is logged at `.public`; the full detail is `.private`.
+
+### Reliability / correctness
+- **Cancellable bulk purge**: honors cooperative cancellation (stops scheduling new zones, lets in-flight purges finish) and `prepare()` can no longer swap the queue mid-run (removes a latent out-of-range crash).
+- **No lost favorites writes**: the local read-modify-write is serialized under a lock so two concurrent changes can't clobber each other.
+- **Complete iCloud favorites sync**: `fetchFavoriteZoneIDs` now follows the CloudKit query cursor — previously only the first page was fetched, so with many favorites some never synced.
+- **Multi-line paste in selective purge**: pasting N URLs/hosts creates N separate entries (previously one malformed entry with embedded newlines that the API rejected).
+- **URLSession leak** in onboarding token validation fixed (the session is invalidated after validating).
+
+### Performance
+- The iPhone zone list uses `LazyVStack` — initial layout cost stays flat as the number of zones/accounts grows (Mac/iPad already used a native `List`).
+
+### Accessibility
+- VoiceOver announcements when a purge completes (single and bulk) — previously only visual + haptic feedback.
+- **Reduce Motion** is honored on the main list animations.
+- 44 pt touch targets on the favorite toggle and the token show/hide button.
+- Continued the Dynamic Type sweep to AX5 + WCAG AA contrast.
+
+### Localization
+- Localized UI strings that remained hard-coded in English (About screen, token wizard fields, section headers, context menu).
+
+### Tests
+- New **pinning verdict** test (match / mismatch / disabled / unknown host) that now fails if the SPKI comparison is inverted — previously untestable without a live handshake.
+- Tests that the error diagnostic code never leaks server-supplied text (CWE-532).
+
+### Version
+- `MARKETING_VERSION`: `1.7.2` → `1.7.3`
+- `CURRENT_PROJECT_VERSION`: `11` → `12`
+
 ## [1.7.2] — 2026-04-24 _(parity with FlarePurge Windows 1.0.1)_
 
 Cross-platform parity polish with the Windows app: the UI now indicates when the last reload happened and distinguishes optimistic painting from cache versus fresh data. The silent refresh error policy is aligned with Windows so that an expired token is always made visible to the user.

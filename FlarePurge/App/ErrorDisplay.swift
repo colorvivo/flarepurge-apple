@@ -24,7 +24,9 @@ enum ErrorDisplay {
     /// has a typed-error path and only needs the detail persisted to OSLog.
     static func log(_ error: Error, operation: StaticString) {
         if let cfError = error as? CloudflareAPIError {
-            logger.error("\(operation, privacy: .public) failed: \(String(describing: cfError), privacy: .public)")
+            // Public: only the low-cardinality, PII-free code. Private: the full
+            // description, which may embed server-supplied free text (CWE-532).
+            logger.error("\(operation, privacy: .public) failed: \(cfError.diagnosticCode, privacy: .public) — \(String(describing: cfError), privacy: .private)")
         } else {
             logger.error("\(operation, privacy: .public) unexpected: \(error.localizedDescription, privacy: .private)")
         }

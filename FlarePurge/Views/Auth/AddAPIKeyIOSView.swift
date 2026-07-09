@@ -34,7 +34,7 @@ struct AddAPIKeyIOSView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     // Eyebrow + title
                     VStack(alignment: .leading, spacing: 10) {
-                        IOSOverline(text: "Credentials")
+                        IOSOverline(text: String(localized: "ios.addKey.eyebrow.credentials", defaultValue: "Credentials"))
                         Text(String(localized: "ios.addKey.title",
                                     defaultValue: "Paste your token."))
                             .font(.scaled(size: 28, weight: .heavy))
@@ -71,8 +71,8 @@ struct AddAPIKeyIOSView: View {
 
                     // API token field
                     fieldCard(
-                        label: "API token",
-                        hint: "paste / type"
+                        label: String(localized: "ios.addKey.field.apiToken", defaultValue: "API token"),
+                        hint: String(localized: "ios.addKey.field.apiToken.hint", defaultValue: "paste / type")
                     ) {
                         HStack(spacing: 10) {
                             Group {
@@ -144,7 +144,7 @@ struct AddAPIKeyIOSView: View {
 
                     // Required permissions
                     VStack(alignment: .leading, spacing: 10) {
-                        IOSOverline(text: "Required permissions")
+                        IOSOverline(text: String(localized: "ios.addKey.eyebrow.requiredPermissions", defaultValue: "Required permissions"))
                             .padding(.horizontal, 20)
 
                         VStack(spacing: 0) {

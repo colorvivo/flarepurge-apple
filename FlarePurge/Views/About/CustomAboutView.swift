@@ -98,12 +98,18 @@ struct CustomAboutView: View {
 
     private var specGrid: some View {
         VStack(spacing: 0) {
-            SpecRow(label: "Built with",      value: .plain("SwiftUI · native Apple stack"),               first: true)
-            SpecRow(label: "Backend",         value: .checked("None. Direct to api.cloudflare.com"))
-            SpecRow(label: "Tracking",        value: .checked("None. Data Not Collected."))
-            SpecRow(label: "Token storage",   value: .checked("Keychain · device-local"))
-            SpecRow(label: "Languages",       value: .plain("21 · localized from day one"))
-            SpecRow(label: "Price",           value: .accent("$0.00 · no IAP · no account"))
+            SpecRow(label: String(localized: "mac.about.spec.builtWith", defaultValue: "Built with"),
+                    value: .plain(String(localized: "mac.about.spec.builtWith.value", defaultValue: "SwiftUI · native Apple stack")), first: true)
+            SpecRow(label: String(localized: "mac.about.spec.backend", defaultValue: "Backend"),
+                    value: .checked(String(localized: "mac.about.spec.backend.value", defaultValue: "None. Direct to api.cloudflare.com")))
+            SpecRow(label: String(localized: "mac.about.spec.tracking", defaultValue: "Tracking"),
+                    value: .checked(String(localized: "mac.about.spec.tracking.value", defaultValue: "None. Data Not Collected.")))
+            SpecRow(label: String(localized: "mac.about.spec.tokenStorage", defaultValue: "Token storage"),
+                    value: .checked(String(localized: "mac.about.spec.tokenStorage.value", defaultValue: "Keychain · device-local")))
+            SpecRow(label: String(localized: "mac.about.spec.languages", defaultValue: "Languages"),
+                    value: .plain(String(localized: "mac.about.spec.languages.value", defaultValue: "21 · localized from day one")))
+            SpecRow(label: String(localized: "mac.about.spec.price", defaultValue: "Price"),
+                    value: .accent(String(localized: "mac.about.spec.price.value", defaultValue: "$0.00 · no IAP · no account")))
         }
     }
 

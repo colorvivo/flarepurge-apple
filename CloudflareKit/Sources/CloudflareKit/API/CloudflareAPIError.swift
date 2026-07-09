@@ -88,6 +88,28 @@ extension CloudflareAPIError {
         }
     }
 
+    /// A low-cardinality, PII-free summary safe to log at `.public` privacy.
+    /// Deliberately omits every server-supplied free-text field — the `message`
+    /// of `serverError`, and the payloads of `decoding`/`unknown`/`notFound` —
+    /// which can contain sensitive data (CWE-532). When you need those details,
+    /// log the full `String(describing:)` at `.private` privacy instead.
+    public var diagnosticCode: String {
+        switch self {
+        case .unauthorized(let problem): return "unauthorized(\(problem))"
+        case .forbidden(let scope): return "forbidden(missingScope: \(scope != nil))"
+        case .rateLimited: return "rateLimited"
+        case .notFound: return "notFound"
+        case .networkUnavailable: return "networkUnavailable"
+        case .timeout: return "timeout"
+        case .certificatePinningFailed: return "certificatePinningFailed"
+        case .decoding: return "decoding"
+        case .serverError(let status, let cfCode, _):
+            return "serverError(status: \(status), cfCode: \(cfCode.map(String.init) ?? "nil"))"
+        case .cancelled: return "cancelled"
+        case .unknown: return "unknown"
+        }
+    }
+
     public var isRetriable: Bool {
         switch self {
         case .rateLimited, .timeout, .networkUnavailable: return true

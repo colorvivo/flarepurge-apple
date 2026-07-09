@@ -90,10 +90,17 @@ final class AuthViewModel {
     }
 
     private func validate(token: String) async throws -> TokenValidationResult {
-        // Use the shared session so cert pinning, headers and timeouts are identical
-        // to the main client — no auditable bypass during onboarding.
+        // Use the shared session config so cert pinning, headers and timeouts are
+        // identical to the main client — no auditable bypass during onboarding.
+        // A delegate-backed URLSession strongly retains its pinning delegate (and
+        // itself) until invalidated, so finish it once validation returns to avoid
+        // leaking one session + delegate per onboarding attempt. The `await` above
+        // has already completed by the time this `defer` runs, so finishing tasks
+        // (rather than cancelling) is safe.
+        let session = APIClient.makeSession()
+        defer { session.finishTasksAndInvalidate() }
         let client = APIClient(config: .init(
-            session: APIClient.makeSession(),
+            session: session,
             tokenProvider: { token }
         ))
         let service = AuthService(client: client)

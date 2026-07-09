@@ -78,6 +78,8 @@ struct ApiKeyTokenField: View {
                 } label: {
                     Image(systemName: reveal ? "eye.slash" : "eye")
                         .foregroundStyle(FPColor.textMuted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(String(localized: "a11y.toggleReveal",

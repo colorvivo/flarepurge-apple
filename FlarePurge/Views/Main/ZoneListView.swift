@@ -4,6 +4,7 @@ import CloudflareKit
 struct ZoneListView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.layoutStyle) private var layoutStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel: ZoneListViewModel?
     @State private var quickPurgeTarget: Zone?
     @State private var pendingPurgeZone: Zone?
@@ -71,8 +72,8 @@ struct ZoneListView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(duration: 0.3), value: viewModel.favorites.count)
-        .animation(.spring(duration: 0.3), value: bulkMessage)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: viewModel.favorites.count)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: bulkMessage)
         .alert(
             confirmTitle,
             isPresented: Binding(
@@ -196,7 +197,10 @@ struct ZoneListView: View {
     @ViewBuilder
     private func iosLoadedList(viewModel: ZoneListViewModel, searchBinding: Binding<String>) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            // Lazy: account groups (and their rows) below the fold aren't built
+            // until scrolled near, so first layout cost stays flat as the zone
+            // count grows. The Mac/iPad path already uses a native (lazy) List.
+            LazyVStack(alignment: .leading, spacing: 12) {
                 // Header: big title + mono right-aligned count.
                 HStack(alignment: .firstTextBaseline) {
                     Text("zoneList.title", bundle: .main)
@@ -237,7 +241,7 @@ struct ZoneListView: View {
                         .padding(.top, 10)
 
                     IOSCard(padding: 0) {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             ForEach(Array(viewModel.favorites.enumerated()), id: \.element.id) { index, zone in
                                 iosZoneRow(
                                     zone: zone,
@@ -314,7 +318,7 @@ struct ZoneListView: View {
 
             if isExpanded || !viewModel.hasMultipleAccounts {
                 IOSCard(padding: 0) {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(group.zones.enumerated()), id: \.element.id) { index, zone in
                             iosZoneRow(
                                 zone: zone,
@@ -367,7 +371,7 @@ struct ZoneListView: View {
                     Haptic.lightSelection.play()
                 } label: {
                     IOSStarIcon(filled: isFavorite, size: 22)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -591,17 +595,24 @@ struct ZoneListView: View {
         .padding()
     }
 
+    /// Surfaces a transient result both visually (the toast) and audibly to
+    /// VoiceOver, which otherwise gets no spoken feedback that a purge finished.
+    private func showResult(_ message: String) {
+        bulkMessage = message
+        AccessibilityNotification.Announcement(message).post()
+    }
+
     private func purgeSingle(zone: Zone) async {
         Haptic.mediumImpact.play()
         do {
             _ = try await appState.cacheService.purgeEverything(zoneID: zone.id)
             Haptic.success.play()
-            bulkMessage = String(localized: "purge.toast.single", defaultValue: "Purged \(zone.name)")
+            showResult(String(localized: "purge.toast.single", defaultValue: "Purged \(zone.name)"))
             try? await Task.sleep(for: .seconds(3))
             bulkMessage = nil
         } catch {
             Haptic.error.play()
-            bulkMessage = error.localizedDescription
+            showResult(error.localizedDescription)
             try? await Task.sleep(for: .seconds(4))
             bulkMessage = nil
         }
@@ -619,10 +630,10 @@ struct ZoneListView: View {
         coordinator.prepare(zones: viewModel.favorites)
         await coordinator.run()
         Haptic.success.play()
-        bulkMessage = String(
+        showResult(String(
             localized: "purge.toast.bulk",
             defaultValue: "\(coordinator.successCount) purged · \(coordinator.failureCount) failed"
-        )
+        ))
         try? await Task.sleep(for: .seconds(3))
         bulkMessage = nil
     }
