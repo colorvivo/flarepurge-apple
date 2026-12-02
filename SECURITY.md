@@ -32,22 +32,33 @@ disclosure timeline with you.
 
 The most sensitive areas of the app, and the ones we care most about, are:
 
-- **Token storage** — API tokens are kept in the **Keychain** (App Group shared,
-  non-synced by default). Reports of tokens leaking to disk, logs, crash dumps,
-  telemetry, pasteboard, or unintended iCloud sync are high priority.
-- **Certificate pinning** — the app pins the SPKI SHA-256 of `api.cloudflare.com`.
-  Reports of pin bypass or downgrade are in scope.
-- **Network egress** — by design the app only contacts `api.cloudflare.com` and
-  `flarepurge.com/status.json`. Any unexpected outbound connection is a valid report.
-- **Biometric lock** — Face ID / Touch ID / Optic ID gating.
+- **Token storage** — API tokens are kept only in the system **Keychain**, with iCloud
+  Keychain sync **disabled** (`synchronizable = false`); there is no setting to sync
+  tokens. On iPhone and iPad they use `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+  Reports of tokens leaking to disk, logs, crash dumps, the pasteboard, backups or
+  iCloud are high priority.
+- **Certificate pinning** — the app pins the SPKI SHA-256 of the intermediate CAs of
+  `api.cloudflare.com`. Reports of pin bypass or downgrade are in scope.
+- **Remote pinning kill switch** — `flarepurge.com/status.json` can turn pinning off
+  for emergencies (a Cloudflare CA change). Ways to turn pinning off without that file
+  are in scope.
+- **Network egress** — by design the app contacts only `api.cloudflare.com`,
+  `flarepurge.com/status.json` and, for favorites sync in App Store builds, Apple's
+  iCloud (CloudKit private database). Any other outbound connection is a valid report.
+
+FlarePurge has **no app lock** (no Face ID / Touch ID gate): anyone who can use your
+unlocked device can use the app. Protect the device itself.
 
 ## Our security guarantees
 
-- **No analytics, no tracking, no third-party telemetry SDKs.** Ever. (MetricKit is
-  opt-in and reports only to our own Cloudflare Worker.)
-- API tokens are never written to disk in plain text and are never transmitted
-  anywhere except Cloudflare's own API.
-- Use a **scoped Cloudflare API token** (*Cache Purge* only) — never your Global API
+- **No analytics, no tracking, no telemetry, no crash reporters, no third-party SDKs.**
+  The app has no third-party dependencies at all.
+- API tokens are never written to disk in plain text and are never transmitted anywhere
+  except Cloudflare's own API (`api.cloudflare.com`).
+- The only data synced to iCloud is your list of **favorite zone IDs** (with the date
+  each was added), in your own CloudKit private database. Tokens, account labels and
+  zone names are never synced.
+- Use a **scoped Cloudflare API token** (*Zone · Read* and *Cache Purge* only) — never your Global API
   Key. FlarePurge never asks for it.
 
 ## A note on how fixes ship
