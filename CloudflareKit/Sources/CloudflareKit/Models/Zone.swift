@@ -13,6 +13,15 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
     /// Date the zone was added to Cloudflare, parsed from `created_on` (ISO8601).
     /// Nil for legacy cache entries decoded before this field was added.
     public let createdOn: Date?
+    /// When Development Mode turns itself off, if it is on. Cloudflare sends
+    /// `development_mode` as the seconds until it expires (positive), since
+    /// it last expired (negative) or 0 if it was never enabled; while on, the
+    /// cache is bypassed (not purged) for up to three hours:
+    /// https://developers.cloudflare.com/api/resources/zones/methods/get/
+    /// https://developers.cloudflare.com/cache/reference/development-mode/
+    /// Converted to a date when decoded, so a cached zone list doesn't
+    /// restart the countdown.
+    public let developmentModeEndsAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, name, status
@@ -20,6 +29,9 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
         case account
         case plan
         case createdOn = "created_on"
+        case developmentMode = "development_mode"
+        /// Only in FlarePurge's own zone cache: the end computed at fetch time.
+        case developmentModeEndsAt = "flarepurge_development_mode_ends_at"
     }
 
     enum AccountKeys: String, CodingKey {
@@ -38,7 +50,8 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
         accountID: String? = nil,
         accountName: String? = nil,
         planName: String? = nil,
-        createdOn: Date? = nil
+        createdOn: Date? = nil,
+        developmentModeEndsAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -48,6 +61,7 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
         self.accountName = accountName
         self.planName = planName
         self.createdOn = createdOn
+        self.developmentModeEndsAt = developmentModeEndsAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,6 +89,32 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
         } else {
             self.createdOn = nil
         }
+        if let cachedEnd = try? container.decodeIfPresent(String.self, forKey: .developmentModeEndsAt) {
+            self.developmentModeEndsAt = Self.parseISODate(cachedEnd)
+        } else {
+            let seconds = (try? container.decodeIfPresent(Double.self, forKey: .developmentMode)) ?? nil
+            self.developmentModeEndsAt = Self.developmentModeEnd(seconds: seconds, now: Date())
+        }
+    }
+
+    /// The end of Development Mode for a `development_mode` value read at
+    /// `now`: only a positive value means it is on. Whole seconds, so two
+    /// fetches a moment apart give the same zone.
+    public static func developmentModeEnd(seconds: Double?, now: Date) -> Date? {
+        guard let seconds, seconds > 0, seconds.isFinite else { return nil }
+        return Date(timeIntervalSince1970: (now.timeIntervalSince1970 + seconds).rounded())
+    }
+
+    /// Whether Development Mode is on at `now`.
+    public func isInDevelopmentMode(now: Date = Date()) -> Bool {
+        guard let developmentModeEndsAt else { return false }
+        return developmentModeEndsAt > now
+    }
+
+    /// Seconds of Development Mode left at `now`, or nil when it is off.
+    public func developmentModeRemaining(now: Date = Date()) -> TimeInterval? {
+        guard let developmentModeEndsAt, developmentModeEndsAt > now else { return nil }
+        return developmentModeEndsAt.timeIntervalSince(now)
     }
 
     /// Mirrors the Cloudflare API shape when encoding so a decoded Zone
@@ -98,6 +138,9 @@ public struct Zone: Codable, Sendable, Identifiable, Hashable {
         }
         if let createdOn {
             try container.encode(Self.isoFormatter.string(from: createdOn), forKey: .createdOn)
+        }
+        if let developmentModeEndsAt {
+            try container.encode(Self.isoFormatter.string(from: developmentModeEndsAt), forKey: .developmentModeEndsAt)
         }
     }
 

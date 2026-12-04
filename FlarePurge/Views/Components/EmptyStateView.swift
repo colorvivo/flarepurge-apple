@@ -29,7 +29,7 @@ struct EmptyStateView: View {
             VStack(spacing: 10) {
                 Text(title)
                     #if os(iOS)
-                    .font(.scaled(size: 22, weight: .bold))
+                    .fpFont(size: 22, weight: .bold)
                     .tracking(-0.4)
                     #else
                     .font(.title3.weight(.semibold))
@@ -38,7 +38,7 @@ struct EmptyStateView: View {
                     .foregroundStyle(.primary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.scaled(size: 14))
+                        .fpFont(size: 14)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -48,8 +48,8 @@ struct EmptyStateView: View {
                 Button(action: action.handler) {
                     Text(action.title)
                         #if os(iOS)
-                        .font(.scaled(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .fpFont(size: 15, weight: .bold)
+                        .foregroundStyle(FPColor.onAccent)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                         .background(FPColor.accent, in: Capsule())
@@ -59,7 +59,7 @@ struct EmptyStateView: View {
                 #if os(iOS)
                 .buttonStyle(.plain)
                 #else
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.fpBrand)
                 .controlSize(.large)
                 #endif
             }
@@ -85,8 +85,8 @@ struct EmptyStateView: View {
                 .strokeBorder(FPColor.accent.opacity(0.3), lineWidth: 1.5)
                 .frame(width: 96, height: 96)
             Image(systemName: systemImage)
-                .font(.scaled(size: 40, weight: .regular))
-                .foregroundStyle(FPColor.accent)
+                .fpFont(size: 40, weight: .regular)
+                .foregroundStyle(FPColor.accentText)
                 .symbolRenderingMode(.hierarchical)
         }
         #else
@@ -99,8 +99,8 @@ struct EmptyStateView: View {
                 .fill(.primary.opacity(0.04))
                 .frame(width: 72, height: 72)
             Image(systemName: systemImage)
-                .font(.scaled(size: 30, weight: .regular))
-                .foregroundStyle(FPColor.accent.opacity(0.85))
+                .fpFont(size: 30, weight: .regular)
+                .foregroundStyle(FPColor.accentText)
                 .symbolRenderingMode(.hierarchical)
         }
         #endif

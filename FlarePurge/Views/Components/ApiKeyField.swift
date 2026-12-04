@@ -18,7 +18,7 @@ struct ApiKeyField<Input: View>: View {
                 Spacer()
                 if let hint {
                     Text(hint)
-                        .font(.scaled(size: 10.5))
+                        .fpFont(size: 10.5)
                         .foregroundStyle(warn ? FPColor.warn : FPColor.textMuted)
                 }
             }
@@ -45,7 +45,7 @@ struct ApiKeyTextField: View {
         ApiKeyField(label: label, hint: hint) {
             TextField(placeholder, text: $value)
                 .textFieldStyle(.plain)
-                .font(.scaled(size: 12.5))
+                .fpFont(size: 12.5)
                 .foregroundStyle(FPColor.text)
         }
     }
@@ -70,7 +70,7 @@ struct ApiKeyTokenField: View {
                     }
                 }
                 .textFieldStyle(.plain)
-                .font(.scaled(size: 12.5, design: .monospaced))
+                .fpFont(size: 12.5, design: .monospaced)
                 .foregroundStyle(FPColor.text)
 
                 Button {

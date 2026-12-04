@@ -14,6 +14,9 @@ public enum Endpoints {
     public static let verifyToken = "/user/tokens/verify"
     public static let accounts = "/accounts"
     public static let zones = "/zones"
+    /// GraphQL Analytics API:
+    /// https://developers.cloudflare.com/analytics/graphql-api/getting-started/
+    public static let graphQL = "/graphql"
 
     public static func purgeCache(zoneID: String) -> String {
         "/zones/\(zoneID)/purge_cache"

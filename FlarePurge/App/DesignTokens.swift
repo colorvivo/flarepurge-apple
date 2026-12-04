@@ -10,6 +10,15 @@ import AppKit
 /// system appearance (or the picker in Settings). When a token reads the
 /// same in both modes — brand accents and semantic colors — both hex values
 /// are identical on purpose.
+///
+/// Brand orange rules (contrast decision 2026-12-02, same as Windows):
+/// - `accent` (#F38020) is a FILL. Anything drawn on it uses `onAccent`
+///   (#1A1A1A, 6.56:1); white on it is only 2.65:1.
+/// - Orange as text, icons or other foreground on a normal surface uses
+///   `accentText` (#A84C0E light, ≥4.5:1 on every light surface; #F38020 dark).
+/// - Tertiary grey is `textTertiary` (#6B6B6B light / #A0A0A0 dark).
+/// These four live in Assets.xcassets as named colours with Increase
+/// Contrast variants; `scripts/check-contrast.py` verifies every pair.
 enum FPColor {
     // Surfaces — Mac spec §1.1 (dark) + matched light palette.
     static let bg           = Color.dyn(light: 0xF5F5F7, dark: 0x0B0D10)
@@ -23,16 +32,27 @@ enum FPColor {
     // Type — spec §1.1
     static let text         = Color.dyn(light: 0x1C1C1E, dark: 0xE6E9EE)
     static let textDim      = Color.dyn(light: 0x3C3C43, dark: 0xB8BEC8)
-    static let textMuted    = Color.dyn(light: 0x6B6B6E, dark: 0x7E8793)
-    // light darkened 0xA0A0A2 → 0x6E6E73 for WCAG AA (2.6:1 → 5.1:1 on white).
-    static let textMutedDim = Color.dyn(light: 0x6E6E73, dark: 0x5A6270)
+    /// Tertiary grey: #6B6B6B light (≥4.5:1 on every light surface) and
+    /// #A0A0A0 dark (≥6:1 on every dark surface). Increase Contrast:
+    /// #4D4D4D / #C8C8C8. Named colour `TextTertiary`.
+    static let textTertiary = Color("TextTertiary", bundle: .main)
+    // Both muted greys are the tertiary grey: the old dark textMuted
+    // (#7E8793) was 4.34:1 on panelSoft, below AA.
+    static let textMuted    = textTertiary
+    static let textMutedDim = textTertiary
 
-    // Accent — brand orange reads the same in both modes.
-    static let accent       = Color(hex: 0xF38020)
+    // Accent — brand orange FILL, the same in both modes (named colour
+    // `CloudflareOrange`). Never use it for text or icons on a normal
+    // surface: use `accentText`.
+    static let accent       = Color("CloudflareOrange", bundle: .main)
     static let accentHover  = Color(hex: 0xFF9233)
     static let accentHot    = Color(hex: 0xFF5C00)
     static let accentGlow   = Color.dyn(light: 0xF38020, dark: 0xF38020,
                                         lightAlpha: 0.12, darkAlpha: 0.25)
+    /// Text and glyphs drawn ON the brand orange: #1A1A1A gives 6.56:1 on
+    /// #F38020 and 5.62:1 on the #FF5C00 end of the gradient; white is only
+    /// 2.65:1. Increase Contrast: #000000 (7.92:1). Named colour `OnAccent`.
+    static let onAccent     = Color("OnAccent", bundle: .main)
 
     // Semantic — dark variants are slightly brighter; light ones are darker
     // so contrast holds on white panels.
@@ -56,7 +76,17 @@ enum FPColor {
     static let bgPanelSoft  = panelSoft
     static let surface1     = panel
     static let accent2      = accentHover
-    static let accentText   = Color.dyn(light: 0xC25C0F, dark: 0xFF9A4A)
+    /// Orange as text, icons, star, spinner… on a normal surface. Light
+    /// #A84C0E: 5.67:1 on white, ≥4.70:1 on every light surface including
+    /// 20 % orange tints (#C25C0F was 4.35:1). Dark #F38020: ≥4.62:1.
+    /// Increase Contrast: #7A3609 / #FFB87F (≥7:1). Named colour
+    /// `AccentText`; the `AccentColor` asset (system tint) uses the same values.
+    static let accentText   = Color("AccentText", bundle: .main)
+    /// Darker orange FILL, only where the system forces a white label and
+    /// `onAccent` can't be used (swipe-action buttons): #A84C0E in both
+    /// modes, 5.67:1 with white; Increase Contrast #7A3609 (8.90:1). Named
+    /// colour `AccentDeep`.
+    static let accentDeep   = Color("AccentDeep", bundle: .main)
     static let accentBorder = Color.dyn(light: 0xF38020, dark: 0xF38020,
                                         lightAlpha: 0.3, darkAlpha: 0.4)
 
@@ -72,12 +102,16 @@ enum FPColor {
         static let borderSoft = Color.dyn(light: 0xE5E5EA, dark: 0x1F232A)
         static let text       = Color.dyn(light: 0x000000, dark: 0xFFFFFF)
         static let textDim    = Color.dyn(light: 0x3C3C43, dark: 0xC7CAD1)
-        // light values darkened for WCAG AA on white cards:
-        // muted 0x8E8E93 (3.3:1) → 0x6C6C71 (5.2:1); mutedDim 0xC7C7CC (1.7:1) → 0x6E6E73 (5.1:1).
-        static let muted      = Color.dyn(light: 0x6C6C71, dark: 0x8A8F99)
-        static let mutedDim   = Color.dyn(light: 0x6E6E73, dark: 0x5C6068)
-        static let accent     = Color(hex: 0xF38020)
+        // Both muted greys are the tertiary grey (#6B6B6B / #A0A0A0). History:
+        // light 0x8E8E93 (3.3:1) and 0xC7C7CC (1.7:1); dark mutedDim 0x5C6068
+        // (2.7:1 on the card).
+        static let muted      = FPColor.textTertiary
+        static let mutedDim   = FPColor.textTertiary
+        /// Brand orange fill; see the rules on `FPColor`.
+        static let accent     = FPColor.accent
         static let accentHot  = Color(hex: 0xFF5C00)
+        /// Orange for text, icons and selected tab labels (≥4.5:1 in both modes).
+        static let accentText = FPColor.accentText
         static let accentSoft = Color.dyn(light: 0xFFF1E3, dark: 0x2A1B0E)
         static let green      = Color.dyn(light: 0x248A3D, dark: 0x30D158)
         static let greenDim   = Color.dyn(light: 0xA9E1BA, dark: 0x1F6E3C)
@@ -186,26 +220,78 @@ enum FPFont {
     static let monoData = mono(12)
 }
 
-extension Font {
-    /// Dynamic-Type-scaling drop-in for `.system(size:weight:design:)`.
-    ///
-    /// The UI uses fixed point sizes throughout, and `.system(size:)` does NOT
-    /// scale with the user's Dynamic Type setting — so accessibility sizes (up
-    /// to AX5) were being ignored. `scaled(size:)` runs the point size through
-    /// `UIFontMetrics` (anchored to `.body`), read at call time; SwiftUI
-    /// re-evaluates `body` when Dynamic Type changes, so text tracks the
-    /// setting. At the default size (`.large`) the multiplier is 1.0, so the
-    /// design is pixel-identical until the user opts into larger text. macOS has
-    /// no Dynamic Type, so the raw size is preserved there.
-    ///
-    /// The parameter labels mirror `.system(...)` exactly so call sites are a
-    /// one-token swap (`.system(size:` → `.scaled(size:`).
-    static func scaled(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        #if canImport(UIKit)
-        let scaledSize = UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
-        return .system(size: scaledSize, weight: weight, design: design)
-        #else
-        return .system(size: size, weight: weight, design: design)
-        #endif
+// MARK: - Dynamic Type (UX audit 2026-12, A-10)
+
+/// Point-size font that follows Dynamic Type the way the system text styles
+/// do. It reads `dynamicTypeSize` from the environment, so a size change
+/// applies at once, and each size scales with the curve of the text style it
+/// stands in for (11 pt like `.caption2`, 28 pt like `.title`…). Before, every
+/// size used the `.body` curve: a 28 pt title grew as much as body text and
+/// broke into "Zona / s" at AX5. At the default size the result is the
+/// design's point size. macOS has no Dynamic Type, so the size is kept there.
+private struct FPFontModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: FPDynamicType.scaledSize(size, for: dynamicTypeSize),
+                             weight: weight, design: design))
     }
 }
+
+enum FPDynamicType {
+    static func scaledSize(_ size: CGFloat, for dynamicTypeSize: DynamicTypeSize) -> CGFloat {
+        #if canImport(UIKit)
+        let traits = UITraitCollection(preferredContentSizeCategory: category(for: dynamicTypeSize))
+        return UIFontMetrics(forTextStyle: textStyle(for: size)).scaledValue(for: size, compatibleWith: traits)
+        #else
+        return size
+        #endif
+    }
+
+    #if canImport(UIKit)
+    /// The text style whose default size is closest to `size`.
+    static func textStyle(for size: CGFloat) -> UIFont.TextStyle {
+        switch size {
+        case ..<11.5: return .caption2
+        case ..<12.5: return .caption1
+        case ..<13.5: return .footnote
+        case ..<15.5: return .subheadline
+        case ..<16.5: return .callout
+        case ..<19.5: return .body
+        case ..<21.5: return .title3
+        case ..<27.5: return .title2
+        case ..<33.5: return .title1
+        default: return .largeTitle
+        }
+    }
+
+    static func category(for size: DynamicTypeSize) -> UIContentSizeCategory {
+        switch size {
+        case .xSmall: return .extraSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .xLarge: return .extraLarge
+        case .xxLarge: return .extraExtraLarge
+        case .xxxLarge: return .extraExtraExtraLarge
+        case .accessibility1: return .accessibilityMedium
+        case .accessibility2: return .accessibilityLarge
+        case .accessibility3: return .accessibilityExtraLarge
+        case .accessibility4: return .accessibilityExtraExtraLarge
+        case .accessibility5: return .accessibilityExtraExtraExtraLarge
+        @unknown default: return .large
+        }
+    }
+    #endif
+}
+
+extension View {
+    /// Dynamic Type point-size font; use instead of `.font(.system(size:))`.
+    func fpFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(FPFontModifier(size: size, weight: weight, design: design))
+    }
+}
+

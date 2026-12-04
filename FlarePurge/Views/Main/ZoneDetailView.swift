@@ -1,14 +1,25 @@
 import SwiftUI
 import CloudflareKit
+import EditionKit
 
 struct ZoneDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let zone: Zone
 
     @State private var showPurgeEverythingSheet = false
     @State private var showSelectivePurgeSheet = false
+    /// The purge mode added by the edition (`Slot.purgeModes`) whose sheet
+    /// is open, by contribution ID.
+    @State private var openPurgeMode: OpenPurgeMode?
+    /// The zone insight added by the edition (`Slot.zoneInsights`) whose
+    /// sheet is open, by contribution ID.
+    @State private var openInsight: OpenPurgeMode?
     @State private var purgeState: PurgeState = .idle
-    @State private var lastPurgeAt: Date?
+    /// Last successful purge from the persistent history (U-4), so it is
+    /// still there after leaving the screen or relaunching.
+    private var lastPurgeAt: Date? { appState.purgeHistory.lastSuccessfulPurge(zoneID: zone.id) }
 
     enum PurgeState: Equatable {
         case idle
@@ -44,21 +55,26 @@ struct ZoneDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 heroCard
+                // While Development Mode is on, a purge shows nothing (V1).
+                DevelopmentModeNotice(zone: zone)
                 if purgeState != .idle {
                     purgeResultCard
                         .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .scale(scale: 0.95)),
+                            insertion: FPTransition.scaleOrFade(reduceMotion: reduceMotion),
                             removal: .opacity
                         ))
                 }
                 actionsSection
+                insightsSection
+                OpenInCloudflareLink(zone: zone)
                 #if os(iOS)
                 recentPurgesSection
                 #endif
             }
             .padding(20)
         }
-        .animation(.spring(duration: 0.3), value: purgeState)
+        .purgeWaitInset(.screen)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: purgeState)
         .background(backgroundStyle)
         #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -78,8 +94,24 @@ struct ZoneDetailView: View {
                 },
                 onCancel: { showPurgeEverythingSheet = false }
             )
-            .presentationDetents([.medium, .large])
+            // At accessibility text sizes the medium detent cut the title and
+            // pushed Cancel off screen (A-3): open straight at large there.
+            .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
+            .countsAsPurgeSheet()
+        }
+        .sheet(item: $openPurgeMode) { mode in
+            if let contribution = purgeModes.first(where: { $0.id == mode.id }) {
+                contribution.view
+                    .presentationDetents([.large])
+                    .countsAsPurgeSheet()
+            }
+        }
+        .sheet(item: $openInsight) { insight in
+            if let contribution = insights.first(where: { $0.id == insight.id }) {
+                contribution.view
+                    .presentationDetents([.large])
+            }
         }
         .sheet(isPresented: $showSelectivePurgeSheet) {
             SelectivePurgeView(
@@ -90,7 +122,78 @@ struct ZoneDetailView: View {
                 }
             )
             .presentationDetents([.large])
+            .countsAsPurgeSheet()
         }
+        // Menu commands (Purge menu, ⌘1–9, menu bar extra) ask for a purge
+        // through AppState; the detail shows the same confirmation as a click.
+        .onAppear { handle(appState.zoneCommand) }
+        .onChange(of: appState.zoneCommand) { _, request in handle(request) }
+    }
+
+    private func handle(_ request: ZoneCommandRequest?) {
+        guard let request, request.zoneID == zone.id else { return }
+        appState.zoneCommand = nil
+        guard !request.isStale else { return }
+        guard !showPurgeEverythingSheet, !showSelectivePurgeSheet, openPurgeMode == nil, openInsight == nil else { return }
+        switch request.action {
+        case .purgeEverything: showPurgeEverythingSheet = true
+        case .selectivePurge: showSelectivePurgeSheet = true
+        }
+    }
+
+    /// Read-only information about this zone from the linked edition (none
+    /// in the free edition).
+    private var insights: [Contribution] {
+        appState.edition.contributions(for: .zoneInsights, context: slotContext)
+    }
+
+    private var slotContext: SlotContext {
+        SlotContext(zone: ZoneReference(
+            id: zone.id,
+            name: zone.name,
+            accountID: appState.activeAccount?.id,
+            planName: zone.planName
+        ))
+    }
+
+    /// Edition insight cards, styled like the purge actions. Nothing at all
+    /// when the edition adds none.
+    @ViewBuilder
+    private var insightsSection: some View {
+        let insights = self.insights
+        if !insights.isEmpty {
+            VStack(spacing: 12) {
+                ForEach(insights) { insight in
+                    if let launcher = insight.launcher {
+                        #if os(macOS)
+                        PurgeActionCard(
+                            variant: .neutral,
+                            icon: launcher.systemImage,
+                            title: launcher.title,
+                            subtitle: launcher.subtitle,
+                            ctaLabel: launcher.actionLabel,
+                            action: { openInsight = OpenPurgeMode(id: insight.id) }
+                        )
+                        #else
+                        IOSActionCard(
+                            icon: launcher.systemImage,
+                            iconColor: FPColor.iOS.accentText,
+                            title: launcher.title,
+                            subtitle: launcher.subtitle,
+                            action: { openInsight = OpenPurgeMode(id: insight.id) }
+                        )
+                        #endif
+                    }
+                }
+                ContributionList(insights)
+            }
+        }
+    }
+
+    /// Extra purge modes of the linked edition for this zone (none in the
+    /// free edition).
+    private var purgeModes: [Contribution] {
+        appState.edition.contributions(for: .purgeModes, context: slotContext)
     }
 
     private var backgroundStyle: some ShapeStyle {
@@ -117,13 +220,13 @@ struct ZoneDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(zone.name)
-                        .font(.scaled(size: 30, weight: .semibold))
+                        .fpFont(size: 30, weight: .semibold)
                         .tracking(-0.75)
                         .foregroundStyle(FPColor.text)
                         .textSelection(.enabled)
                     FPStatusPill(
                         color: zone.isActive ? FPColor.ok : FPColor.warn,
-                        label: zone.status
+                        label: ZoneStatusLabel.localized(zone.status)
                     )
                     MonoTag(
                         text: String(
@@ -137,13 +240,14 @@ struct ZoneDetailView: View {
                     )
                     .textSelection(.enabled)
                     Spacer(minLength: 0)
+                    FavoriteStarButton(zone: zone, size: 18)
                 }
                 if let accountName = zone.accountName {
                     Text(String(format: String(
                         localized: "mac.zoneDetail.accountOwned",
                         defaultValue: "%@'s Account"
                     ), accountName))
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(FPColor.textMuted)
                 }
             }
@@ -206,14 +310,13 @@ struct ZoneDetailView: View {
     private func macMetaCell(label: String, value: String, mono: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label.uppercased())
-                .font(.scaled(size: 9, weight: .semibold, design: .monospaced))
+                .fpFont(size: 9, weight: .semibold, design: .monospaced)
                 .tracking(0.9)
                 .foregroundStyle(FPColor.textMutedDim)
             Text(value)
-                .font(mono ? .scaled(size: 12.5, design: .monospaced) : .scaled(size: 12.5))
+                .fpFont(size: 12.5, design: mono ? .monospaced : .default)
                 .foregroundStyle(FPColor.text)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .axLineLimit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -230,17 +333,16 @@ struct ZoneDetailView: View {
                 ZStack {
                     Circle().fill(Color.accentColor.opacity(0.12)).frame(width: 56, height: 56)
                     Image(systemName: "globe")
-                        .font(.scaled(size: 26, weight: .regular))
-                        .foregroundStyle(Color.accentColor)
+                        .fpFont(size: 26, weight: .regular)
+                        .foregroundStyle(FPColor.accentText)
                 }
                 #endif
                 VStack(alignment: .leading, spacing: 6) {
                     Text(zone.name)
-                        .font(.scaled(size: 24, weight: .heavy))
+                        .fpFont(size: 24, weight: .heavy)
                         .tracking(-0.5)
                         .textSelection(.enabled)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
+                        .criticalText()
                     HStack(spacing: 8) {
                         #if os(iOS)
                         IOSPill(
@@ -255,17 +357,16 @@ struct ZoneDetailView: View {
                         #endif
                         if let accountName = zone.accountName {
                             Text(accountName)
-                                .font(.scaled(size: 12))
+                                .fpFont(size: 12)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                                .axLineLimit()
                         }
                     }
                 }
                 Spacer(minLength: 0)
-                #if os(iOS)
-                IOSStarIcon(filled: true, size: 22)
-                #endif
+                FavoriteStarButton(zone: zone, size: 22)
+                    .padding(.top, -10)
+                    .padding(.trailing, -10)
             }
             .padding(20)
 
@@ -368,6 +469,20 @@ struct ZoneDetailView: View {
                 ctaLabel: "mac.purge.cta.selective",
                 action: { showSelectivePurgeSheet = true }
             )
+
+            ForEach(purgeModes) { mode in
+                if let launcher = mode.launcher {
+                    PurgeActionCard(
+                        variant: .neutral,
+                        icon: launcher.systemImage,
+                        title: launcher.title,
+                        subtitle: launcher.subtitle,
+                        ctaLabel: launcher.actionLabel,
+                        action: { openPurgeMode = OpenPurgeMode(id: mode.id) }
+                    )
+                }
+            }
+            ContributionList(purgeModes)
         }
         #else
         VStack(spacing: 12) {
@@ -387,11 +502,24 @@ struct ZoneDetailView: View {
 
             IOSActionCard(
                 icon: "list.bullet.rectangle",
-                iconColor: FPColor.iOS.accent,
+                iconColor: FPColor.iOS.accentText,
                 title: "zoneDetail.purgeSelective.cta",
                 subtitle: "zoneDetail.purgeSelective.subtitle",
                 action: { showSelectivePurgeSheet = true }
             )
+
+            ForEach(purgeModes) { mode in
+                if let launcher = mode.launcher {
+                    IOSActionCard(
+                        icon: launcher.systemImage,
+                        iconColor: FPColor.iOS.accentText,
+                        title: launcher.title,
+                        subtitle: launcher.subtitle,
+                        action: { openPurgeMode = OpenPurgeMode(id: mode.id) }
+                    )
+                }
+            }
+            ContributionList(purgeModes)
         }
         #endif
     }
@@ -414,7 +542,7 @@ struct ZoneDetailView: View {
         case .success(let id, _):
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.scaled(size: 22))
+                    .fpFont(size: 22)
                     .foregroundStyle(.white, FPColor.ok)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(purgeState.successDescription)
@@ -437,7 +565,7 @@ struct ZoneDetailView: View {
         case .failure(let message):
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.scaled(size: 22))
+                    .fpFont(size: 22)
                     .foregroundStyle(.white, FPColor.err)
                 Text(message)
                     .font(.subheadline)
@@ -457,7 +585,7 @@ struct ZoneDetailView: View {
     #if os(iOS)
     @ViewBuilder
     private var recentPurgesSection: some View {
-        let events = PurgeHistoryStore.shared.events(forZone: zone.id, limit: 3)
+        let events = appState.purgeHistory.events(forZone: zone.id, limit: 3)
         if !events.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 IOSOverline(text: String(localized: "ios.zone.recentPurges",
@@ -491,28 +619,36 @@ struct ZoneDetailView: View {
                 Circle()
                     .fill(FPColor.iOS.accent.opacity(0.15))
                     .frame(width: 28, height: 28)
-                Image(systemName: "flame.fill")
-                    .font(.scaled(size: 12, weight: .semibold))
-                    .foregroundStyle(FPColor.iOS.accent)
+                Image(systemName: eventSymbol(event))
+                    .fpFont(size: 12, weight: .semibold)
+                    .foregroundStyle(FPColor.iOS.accentText)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(eventTitle(event))
-                    .font(.scaled(size: 14, weight: .semibold))
+                    .fpFont(size: 14, weight: .semibold)
                     .foregroundStyle(.primary)
                 Text(event.timestamp.formatted(.relative(presentation: .numeric)))
-                    .font(.scaled(size: 11, design: .monospaced))
+                    .fpFont(size: 11, design: .monospaced)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             switch event.outcome {
             case .ok:
-                IOSPill(color: FPColor.iOS.green, label: "OK")
+                IOSPill(color: FPColor.iOS.green,
+                        label: String(localized: "history.outcome.ok", defaultValue: "OK"))
             case .failed:
-                IOSPill(color: FPColor.iOS.red, label: "Failed")
+                IOSPill(color: FPColor.iOS.red,
+                        label: String(localized: "history.outcome.failed", defaultValue: "Failed"))
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    private func eventSymbol(_ event: PurgeHistoryStore.Event) -> String {
+        if case .described(_, let systemImage) = event.kind { return systemImage }
+        return "flame.fill"
     }
 
     private func eventTitle(_ event: PurgeHistoryStore.Event) -> String {
@@ -525,6 +661,8 @@ struct ZoneDetailView: View {
         case .hosts(let n):
             return String(format: String(localized: "ios.recent.hosts",
                                           defaultValue: "%lld hosts"), n)
+        case .described(let summary, _):
+            return summary
         }
     }
     #endif
@@ -535,14 +673,18 @@ struct ZoneDetailView: View {
         do {
             let result = try await appState.cacheService.purgeEverything(zoneID: zone.id)
             purgeState = .success(result.id, kind: .everything)
-            lastPurgeAt = .now
-            PurgeHistoryStore.shared.record(zoneID: zone.id, kind: .everything)
             Haptic.success.play()
+            Announcer.announce(String(localized: "purge.toast.single", defaultValue: "Purged \(zone.name)"))
+        } catch CloudflareAPIError.cancelled {
+            // Stopped while waiting out the rate limit: the user's choice, not an error.
+            purgeState = .idle
+            Announcer.announce(String(localized: "purge.stopped", defaultValue: "Stopped. Nothing was purged."))
         } catch {
             let msg = ErrorDisplay.userMessage(for: error, operation: "zoneDetail.purgeEverything")
             purgeState = .failure(msg)
-            PurgeHistoryStore.shared.record(zoneID: zone.id, kind: .everything, outcome: .failed(msg))
             Haptic.error.play()
+            Announcer.announce(String(localized: "purge.toast.singleFailed",
+                                      defaultValue: "Couldn't purge \(zone.name): \(msg)"))
         }
     }
 
@@ -552,15 +694,17 @@ struct ZoneDetailView: View {
             break
         case .success(let purgeID, let count):
             purgeState = .success(purgeID, kind: .selective(count: count))
-            lastPurgeAt = .now
-            PurgeHistoryStore.shared.record(zoneID: zone.id, kind: .urls(count: count))
+            Announcer.announce(purgeState.successDescription)
         case .failure(let message):
             purgeState = .failure(message)
-            PurgeHistoryStore.shared.record(zoneID: zone.id,
-                                            kind: .urls(count: 0),
-                                            outcome: .failed(message))
+            Announcer.announce(message)
         }
     }
+}
+
+/// The edition purge mode whose sheet is open.
+private struct OpenPurgeMode: Identifiable, Equatable {
+    let id: String
 }
 
 enum SelectivePurgeOutcome: Equatable {
@@ -568,6 +712,7 @@ enum SelectivePurgeOutcome: Equatable {
     case success(purgeID: String, count: Int)
     case failure(String)
 }
+
 
 private struct StatusPill: View {
     let active: Bool
@@ -588,48 +733,6 @@ private struct StatusPill: View {
             in: Capsule()
         )
         .foregroundStyle(active ? Color.green : Color.orange)
-    }
-}
-
-private struct ActionCard: View {
-    let icon: String
-    let tint: Color
-    let title: LocalizedStringResource
-    let subtitle: LocalizedStringResource
-    let isDestructive: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(tint.gradient)
-                        .frame(width: 44, height: 44)
-                    Image(systemName: icon)
-                        .font(.scaled(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 }
 

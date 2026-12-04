@@ -1,0 +1,144 @@
+# XcodeGen spec shared by every edition of FlarePurge.
+#
+# Do not run `xcodegen` on this file: the entry point is project.yml, which
+# includes this file and adds the package that provides the `Edition` module
+# (EditionStub in the public repository). XcodeGen merges included specs:
+# dictionaries merge, arrays append.
+name: FlarePurge
+options:
+  bundleIdPrefix: com.colorvivo
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+  minimumXcodeGenVersion: "2.40.0"
+  developmentLanguage: en
+
+settings:
+  base:
+    MARKETING_VERSION: "1.8.0"
+    CURRENT_PROJECT_VERSION: "13"
+    SWIFT_VERSION: "5.9"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    DEVELOPMENT_TEAM: "99443VK46V"
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  CloudflareKit:
+    path: CloudflareKit
+  EditionKit:
+    path: EditionKit
+
+schemes:
+  FlarePurge:
+    build:
+      targets:
+        FlarePurge: all
+    test:
+      targets:
+        - FlarePurgeTests
+        - FlarePurgeUITests
+      gatherCoverageData: true
+    run:
+      config: Debug
+    archive:
+      config: Release
+
+targets:
+  FlarePurge:
+    type: application
+    supportedDestinations:
+      - iOS
+      - iPadOS
+      - macOS
+    sources:
+      - path: FlarePurge
+        excludes:
+          - "**/*.md"
+    resources:
+      - path: FlarePurge/Resources/Assets.xcassets
+      - path: FlarePurge/Resources/Localizable.xcstrings
+      - path: FlarePurge/Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: CloudflareKit
+      - package: EditionKit
+    info:
+      path: FlarePurge/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: FlarePurge
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen:
+          UIColorName: CloudflareOrange
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "© 2026 Color Vivo Internet, SL"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        # flarepurge:// links (EditionKit DeepLink). They never purge by
+        # themselves: a purge link opens the confirmation sheet.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.colorvivo.flarepurge.link
+            CFBundleURLSchemes:
+              - flarepurge
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.colorvivo.flarepurge
+        PRODUCT_NAME: FlarePurge
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Color Vivo Internet, SL"
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: FlarePurge/Resources/FlarePurge.entitlements
+        Release:
+          "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": FlarePurge/Resources/FlarePurge.iOS.Release.entitlements
+          "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": FlarePurge/Resources/FlarePurge.iOS.Release.entitlements
+          "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": FlarePurge/Resources/FlarePurge.macOS.Release.entitlements
+
+  FlarePurgeTests:
+    type: bundle.unit-test
+    supportedDestinations:
+      - macOS
+    sources:
+      - FlarePurgeTests
+    dependencies:
+      - target: FlarePurge
+      - package: CloudflareKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.colorvivo.flarepurge.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FlarePurge.app/Contents/MacOS/FlarePurge"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  FlarePurgeUITests:
+    type: bundle.ui-testing
+    supportedDestinations:
+      - iOS
+      - iPadOS
+      - macOS
+    sources:
+      - FlarePurgeUITests
+    dependencies:
+      - target: FlarePurge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.colorvivo.flarepurge.uitests
+        GENERATE_INFOPLIST_FILE: YES

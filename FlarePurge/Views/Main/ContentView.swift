@@ -6,6 +6,7 @@ import AppKit
 
 struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -24,7 +25,7 @@ struct ContentView: View {
                     FPColor.bg.ignoresSafeArea()
                     ProgressView()
                         .controlSize(.large)
-                        .tint(FPColor.accent)
+                        .tint(FPColor.accentText)
                 }
                 #else
                 ProgressView()
@@ -40,6 +41,51 @@ struct ContentView: View {
             // effect on the next launch. Skipped during screenshot/demo runs.
             guard !DemoMode.isEnabled else { return }
             await PinningKillSwitch.shared.refresh()
+        }
+        // Pick up favorites changed on another device when the app comes back
+        // to the foreground, not only when the zone list reloads. There are no
+        // CloudKit push subscriptions (they'd need the Push entitlement), so
+        // this and the zone loads are the sync points.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            // Purges made by an extension of the app since it was last active.
+            appState.drainHistoryInbox()
+            guard case .authenticated = appState.authStatus else { return }
+            Task { await appState.favoritesRepository.sync() }
+        }
+        .onAppear {
+            appState.drainHistoryInbox()
+            #if DEBUG
+            // Screenshot runs: `-FPOpenURL flarepurge://…` follows a link at
+            // launch without the system's "Open in FlarePurge?" prompt. Same
+            // validation and confirmation sheet as a real link.
+            let args = ProcessInfo.processInfo.arguments
+            if appState.isDemoMode, let index = args.firstIndex(of: "-FPOpenURL"), index + 1 < args.count,
+               let url = URL(string: args[index + 1]) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { appState.handleOpenURL(url) }
+            }
+            #endif
+        }
+        // flarepurge:// links (DeepLink). They never purge by themselves:
+        // a purge link opens the confirmation sheet.
+        .onOpenURL { url in appState.handleOpenURL(url) }
+        #if os(macOS)
+        // Open links in the existing window instead of a new one.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        #endif
+        .alert(
+            Text("link.problem.title", bundle: .main),
+            isPresented: Binding(get: { appState.linkProblem != nil },
+                                 set: { if !$0 { appState.linkProblem = nil } }),
+            presenting: appState.linkProblem
+        ) { _ in
+            Button {
+                appState.linkProblem = nil
+            } label: {
+                Text("action.done", bundle: .main)
+            }
+        } message: { problem in
+            Text(problem.message)
         }
     }
 }
@@ -105,14 +151,36 @@ private struct DemoModeAppearance: ViewModifier {
 }
 
 struct AuthenticatedRootView: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.layoutStyle) private var layoutStyle
 
     var body: some View {
-        switch layoutStyle {
-        case .compact:
-            MainTabView()
-        case .regular, .desktop:
-            MainSidebarView()
+        Group {
+            switch layoutStyle {
+            case .compact:
+                MainTabView()
+            case .regular, .desktop:
+                MainSidebarView()
+            }
+        }
+        .task(id: appState.activeAccount?.id) {
+            await appState.refreshTokenExpiryIfNeeded()
+        }
+        // A purge from the list, the detail or a menu that waits out
+        // Cloudflare's rate limit shows its countdown at the top (sheets
+        // show their own).
+        .purgeWaitInset(.root)
+        .sheet(item: Binding(get: { appState.rootSheet }, set: { appState.rootSheet = $0 })) { sheet in
+            switch sheet {
+            case .zone(let zone):
+                LinkedZoneSheet(zone: zone)
+            case .purge(let request):
+                LinkPurgeSheet(request: request)
+                    .presentationDetents([.large])
+            case .edition(let contribution):
+                contribution.view
+                    .presentationDetents([.large])
+            }
         }
     }
 }

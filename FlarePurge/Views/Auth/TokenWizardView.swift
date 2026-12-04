@@ -3,14 +3,16 @@ import SwiftUI
 import UIKit
 #endif
 import CloudflareKit
+import EditionKit
 
 struct TokenWizardView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: AuthViewModel
     let onCompleted: (() -> Void)?
 
-    init(appState: AppState, startAt: AuthViewModel.Step = .welcome, onCompleted: (() -> Void)? = nil) {
-        let vm = AuthViewModel(appState: appState)
+    init(appState: AppState, startAt: AuthViewModel.Step = .welcome, replacing: StoredAccount? = nil,
+         onCompleted: (() -> Void)? = nil) {
+        let vm = AuthViewModel(appState: appState, replacing: replacing)
         vm.step = startAt
         _viewModel = State(initialValue: vm)
         self.onCompleted = onCompleted
@@ -29,6 +31,7 @@ struct TokenWizardView: View {
                         get: { viewModel.tokenInput },
                         set: { viewModel.tokenInput = $0 }
                     ),
+                    problem: viewModel.tokenProblem,
                     onSubmit: { Task { await viewModel.submitToken() } }
                 )
             case .validating:
@@ -53,12 +56,15 @@ struct TokenWizardView: View {
                     }
                 )
             case .failure(let error):
-                FailureStep(error: error, onRetry: viewModel.reset)
+                FailureStep(message: error.localizedDescription, onRetry: viewModel.reset)
+            case .duplicate(let label):
+                FailureStep(message: AuthViewModel.duplicateMessage(label: label), onRetry: viewModel.reset)
             }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.step)
+        .fpAnimation(.easeInOut(duration: 0.2), value: viewModel.step)
+        .environment(\.extraTokenPermissions, appState.edition.extraTokenPermissions())
     }
 }
 
@@ -66,6 +72,15 @@ private struct WelcomeStep: View {
     let onContinue: () -> Void
 
     var body: some View {
+        // At the largest accessibility text sizes the screen is taller than
+        // the display: scroll instead of pushing "Get started" off screen.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
 
@@ -82,17 +97,20 @@ private struct WelcomeStep: View {
             // Bicolor wordmark
             HStack(spacing: 0) {
                 Text("Flare")
+                    // Wordmark (logotype): keeps the brand orange.
                     .foregroundStyle(FPColor.accent)
                 Text("Purge")
                     .foregroundStyle(FPColor.text)
             }
-            .font(.scaled(size: 30, weight: .semibold))
+            .fpFont(size: 30, weight: .semibold)
             .tracking(-0.75)
+            // A logotype: "Flare" stays on the left in right-to-left languages.
+            .environment(\.layoutDirection, .leftToRight)
 
             // Mono strap line — matches mock6 subtitle pattern
             Text(String(localized: "mac.welcome.strap",
                         defaultValue: "Cloudflare cache, three taps."))
-                .font(.scaled(size: 12, design: .monospaced))
+                .fpFont(size: 12, design: .monospaced)
                 .tracking(0.48)
                 .foregroundStyle(FPColor.textMuted)
                 .padding(.top, 6)
@@ -100,12 +118,12 @@ private struct WelcomeStep: View {
             // Primary marketing line + body
             VStack(spacing: 10) {
                 Text("onboarding.step1.title", bundle: .main)
-                    .font(.scaled(size: 18, weight: .semibold))
+                    .fpFont(size: 18, weight: .semibold)
                     .tracking(-0.2)
                     .foregroundStyle(FPColor.text)
                     .multilineTextAlignment(.center)
                 Text("onboarding.step1.subtitle", bundle: .main)
-                    .font(.scaled(size: 13))
+                    .fpFont(size: 13)
                     .foregroundStyle(FPColor.textDim)
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
@@ -130,11 +148,11 @@ private struct WelcomeStep: View {
                 HStack(spacing: 8) {
                     Text("onboarding.welcome.cta", bundle: .main)
                     Image(systemName: "arrow.right")
-                        .font(.scaled(size: 11, weight: .bold))
+                        .fpFont(size: 11, weight: .bold)
                 }
                 #if os(macOS)
-                .font(.scaled(size: 13, weight: .semibold))
-                .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                .fpFont(size: 13, weight: .semibold)
+                .foregroundStyle(FPColor.onAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(FPColor.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -151,7 +169,7 @@ private struct WelcomeStep: View {
             #if os(macOS)
             .buttonStyle(.plain)
             #else
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             #endif
             .keyboardShortcut(.defaultAction)
@@ -173,11 +191,11 @@ private struct TrustBadge: View {
                     .fill(FPColor.ok.opacity(0.12))
                     .frame(width: 32, height: 32)
                 Image(systemName: icon)
-                    .font(.scaled(size: 14))
+                    .fpFont(size: 14)
                     .foregroundStyle(FPColor.ok)
             }
             Text(text)
-                .font(.scaled(size: 10, weight: .medium, design: .monospaced))
+                .fpFont(size: 10, weight: .medium, design: .monospaced)
                 .tracking(0.8)
                 .foregroundStyle(FPColor.textMuted)
                 .textCase(.uppercase)
@@ -215,11 +233,11 @@ private struct ExplainTokenStep: View {
                     MonoTag(text: String(localized: "mac.wizard.createEyebrow",
                                          defaultValue: "Create your Cloudflare token"))
                     Text("tokenWizard.create.title", bundle: .main)
-                        .font(.scaled(size: 22, weight: .semibold))
+                        .fpFont(size: 22, weight: .semibold)
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
                     Text("tokenWizard.create.body", bundle: .main)
-                        .font(.scaled(size: 13))
+                        .fpFont(size: 13)
                         .lineSpacing(3)
                         .foregroundStyle(FPColor.textDim)
                         .fixedSize(horizontal: false, vertical: true)
@@ -240,10 +258,10 @@ private struct ExplainTokenStep: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.up.right.square")
-                            .font(.scaled(size: 12, weight: .medium))
+                            .fpFont(size: 12, weight: .medium)
                         Text("tokenWizard.create.cta", bundle: .main)
                     }
-                    .font(.scaled(size: 13, weight: .medium))
+                    .fpFont(size: 13, weight: .medium)
                     .foregroundStyle(FPColor.textDim)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -260,10 +278,10 @@ private struct ExplainTokenStep: View {
                     HStack(spacing: 6) {
                         Text("mac.explain.haveToken", bundle: .main)
                         Image(systemName: "arrow.right")
-                            .font(.scaled(size: 11, weight: .bold))
+                            .fpFont(size: 11, weight: .bold)
                     }
-                    .font(.scaled(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                    .fpFont(size: 13, weight: .semibold)
+                    .foregroundStyle(FPColor.onAccent)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -285,15 +303,15 @@ private struct ExplainTokenStep: View {
     private var cloudflareCallout: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "arrow.up.forward")
-                .font(.scaled(size: 13, weight: .semibold))
-                .foregroundStyle(FPColor.accent)
+                .fpFont(size: 13, weight: .semibold)
+                .foregroundStyle(FPColor.accentText)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 4) {
                 Text("mac.explain.callout.title", bundle: .main)
-                    .font(.scaled(size: 12.5, weight: .medium))
+                    .fpFont(size: 12.5, weight: .medium)
                     .foregroundStyle(FPColor.text)
                 Text("mac.explain.callout.path", bundle: .main)
-                    .font(.scaled(size: 11.5, design: .monospaced))
+                    .fpFont(size: 11.5, design: .monospaced)
                     .foregroundStyle(FPColor.textMuted)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -337,7 +355,7 @@ private struct ExplainTokenStep: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
 
             Button(action: onContinue) {
@@ -354,7 +372,26 @@ private struct ExplainTokenStep: View {
 
 private struct PasteTokenStep: View {
     @Binding var tokenInput: String
+    /// Why the pasted text cannot be a token, checked before sending it.
+    let problem: String?
     let onSubmit: () -> Void
+
+    @ViewBuilder
+    private var problemNote: some View {
+        if let problem {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(FPColor.err)
+                    .accessibilityHidden(true)
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(FPColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("token-format-problem")
+        }
+    }
 
     var body: some View {
         #if os(macOS)
@@ -371,7 +408,7 @@ private struct PasteTokenStep: View {
             MonoTag(text: String(localized: "mac.wizard.addDialog",
                                  defaultValue: "Add API key — dialog"))
             Text("tokenWizard.paste.title", bundle: .main)
-                .font(.scaled(size: 22, weight: .semibold))
+                .fpFont(size: 22, weight: .semibold)
                 .tracking(-0.44)
                 .foregroundStyle(FPColor.text)
 
@@ -384,16 +421,18 @@ private struct PasteTokenStep: View {
                     token: $tokenInput
                 )
 
+                problemNote
+
                 HStack {
                     Spacer()
                     Button(action: onSubmit) {
                         HStack(spacing: 6) {
                             Text("account.verify", bundle: .main)
                             Image(systemName: "arrow.right")
-                                .font(.scaled(size: 11, weight: .bold))
+                                .fpFont(size: 11, weight: .bold)
                         }
-                        .font(.scaled(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                        .fpFont(size: 13, weight: .semibold)
+                        .foregroundStyle(FPColor.onAccent)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -435,6 +474,8 @@ private struct PasteTokenStep: View {
 
             SecureTokenField(token: $tokenInput)
 
+            problemNote
+
             #if canImport(UIKit)
             Button {
                 if let pasted = UIPasteboard.general.string {
@@ -456,7 +497,7 @@ private struct PasteTokenStep: View {
                 Text("action.continue", bundle: .main)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -465,6 +506,8 @@ private struct PasteTokenStep: View {
 }
 
 private struct RequiredPermissionsHint: View {
+    @Environment(\.extraTokenPermissions) private var extraPermissions
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "lightbulb")
@@ -476,9 +519,11 @@ private struct RequiredPermissionsHint: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 FlowLayout(spacing: 6) {
-                    ScopeChip(text: "User → User Details → Read")
                     ScopeChip(text: "Zone → Zone → Read")
                     ScopeChip(text: "Zone → Cache Purge → Purge")
+                    ForEach(extraPermissions) { permission in
+                        ScopeChip(text: permission.scopePath)
+                    }
                 }
             }
         }
@@ -554,7 +599,9 @@ private struct SecureTokenField: View {
                 }
             }
             .textFieldStyle(.roundedBorder)
-            .textContentType(.password)
+            // No .textContentType(.password): it invites iOS to offer saving
+            // the token to iCloud Passwords, contradicting "stays on this
+            // device" (security audit 2026-12, B-06).
             #if os(iOS)
             .autocapitalization(.none)
             .disableAutocorrection(true)
@@ -595,7 +642,7 @@ private struct LabelPromptStep: View {
                         .fill(FPColor.ok.opacity(0.15))
                         .frame(width: 22, height: 22)
                     Image(systemName: "checkmark")
-                        .font(.scaled(size: 11, weight: .bold))
+                        .fpFont(size: 11, weight: .bold)
                         .foregroundStyle(FPColor.ok)
                 }
                 MonoTag(text: String(localized: "mac.wizard.tokenVerified",
@@ -603,11 +650,11 @@ private struct LabelPromptStep: View {
             }
 
             Text("tokenWizard.labelPrompt.title", bundle: .main)
-                .font(.scaled(size: 22, weight: .semibold))
+                .fpFont(size: 22, weight: .semibold)
                 .tracking(-0.44)
                 .foregroundStyle(FPColor.text)
             Text("tokenWizard.labelPrompt.body", bundle: .main)
-                .font(.scaled(size: 13))
+                .fpFont(size: 13)
                 .foregroundStyle(FPColor.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -616,10 +663,10 @@ private struct LabelPromptStep: View {
                 if let accountHint {
                     HStack(spacing: 8) {
                         Image(systemName: "building.2")
-                            .font(.scaled(size: 12))
-                            .foregroundStyle(FPColor.accent)
+                            .fpFont(size: 12)
+                            .foregroundStyle(FPColor.accentText)
                         Text(accountHint)
-                            .font(.scaled(size: 12, design: .monospaced))
+                            .fpFont(size: 12, design: .monospaced)
                             .foregroundStyle(FPColor.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -644,10 +691,10 @@ private struct LabelPromptStep: View {
                         HStack(spacing: 6) {
                             Text("action.continue", bundle: .main)
                             Image(systemName: "arrow.right")
-                                .font(.scaled(size: 11, weight: .bold))
+                                .fpFont(size: 11, weight: .bold)
                         }
-                        .font(.scaled(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                        .fpFont(size: 13, weight: .semibold)
+                        .foregroundStyle(FPColor.onAccent)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -685,7 +732,7 @@ private struct LabelPromptStep: View {
                         .fill(FPColor.ok.opacity(0.15))
                         .frame(width: 28, height: 28)
                     Image(systemName: "checkmark")
-                        .font(.scaled(size: 12, weight: .bold))
+                        .fpFont(size: 12, weight: .bold)
                         .foregroundStyle(FPColor.ok)
                 }
                 Text("tokenWizard.labelPrompt.title", bundle: .main)
@@ -699,9 +746,9 @@ private struct LabelPromptStep: View {
                 HStack(spacing: 6) {
                     Image(systemName: "building.2")
                         .font(.footnote)
-                        .foregroundStyle(FPColor.accent)
+                        .foregroundStyle(FPColor.accentText)
                     Text(accountHint)
-                        .font(.scaled(size: 12, design: .monospaced))
+                        .fpFont(size: 12, design: .monospaced)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -727,7 +774,7 @@ private struct LabelPromptStep: View {
                 Text("action.continue", bundle: .main)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -746,7 +793,7 @@ private struct ValidatingStep: View {
                     .blur(radius: 20)
                 ProgressView()
                     .controlSize(.large)
-                    .tint(FPColor.accent)
+                    .tint(FPColor.accentText)
             }
             Text("tokenWizard.validating", bundle: .main)
                 .font(.body)
@@ -771,7 +818,7 @@ private struct MissingScopeStep: View {
                     .fill(FPColor.warn.opacity(0.18))
                     .frame(width: 64, height: 64)
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.scaled(size: 28, weight: .semibold))
+                    .fpFont(size: 28, weight: .semibold)
                     .foregroundStyle(FPColor.warn)
             }
             .padding(.top, 8)
@@ -795,7 +842,7 @@ private struct MissingScopeStep: View {
                 Text("action.retry", bundle: .main)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
         }
@@ -804,7 +851,7 @@ private struct MissingScopeStep: View {
 }
 
 private struct FailureStep: View {
-    let error: CloudflareAPIError
+    let message: String
     let onRetry: () -> Void
 
     var body: some View {
@@ -818,12 +865,12 @@ private struct FailureStep: View {
                     .fill(FPColor.err.opacity(0.18))
                     .frame(width: 64, height: 64)
                 Image(systemName: "xmark.octagon.fill")
-                    .font(.scaled(size: 28, weight: .semibold))
+                    .fpFont(size: 28, weight: .semibold)
                     .foregroundStyle(FPColor.err)
             }
             .padding(.top, 8)
 
-            Text(error.localizedDescription)
+            Text(message)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -833,7 +880,7 @@ private struct FailureStep: View {
                 Text("action.retry", bundle: .main)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
         }
@@ -856,7 +903,7 @@ private struct SuccessStep: View {
                     .fill(FPColor.ok.opacity(0.15))
                     .frame(width: 96, height: 96)
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.scaled(size: 54, weight: .regular))
+                    .fpFont(size: 54, weight: .regular)
                     .foregroundStyle(FPColor.ok)
             }
             .padding(.top, 16)
@@ -877,7 +924,7 @@ private struct SuccessStep: View {
                 Text("action.done", bundle: .main)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
         }

@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import CloudflareKit
+import EditionKit
 
 struct PreferencesView: View {
     @Environment(AppState.self) private var appState
@@ -25,7 +26,6 @@ struct PreferencesView: View {
     }
 
     @State private var selected: Tab = .general
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,24 +50,8 @@ struct PreferencesView: View {
                     }
                     .tag(Tab.accounts)
             }
-            .frame(width: 560, height: 420)
+            .frame(width: 560, height: 460)
             .scenePadding()
-
-            Divider()
-
-            HStack {
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Text("action.done", bundle: .main)
-                        .frame(minWidth: 60)
-                }
-                .keyboardShortcut(.defaultAction)
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
         .frame(width: 560)
     }
@@ -76,6 +60,8 @@ struct PreferencesView: View {
 // MARK: - General
 
 private struct GeneralPane: View {
+    @Environment(AppState.self) private var appState
+
     @AppStorage("flarepurge.haptics", store: UserDefaults(suiteName: Constants.Storage.preferencesSuiteName))
     private var hapticsEnabled: Bool = true
 
@@ -85,6 +71,12 @@ private struct GeneralPane: View {
     @AppStorage("flarepurge.language", store: UserDefaults(suiteName: Constants.Storage.preferencesSuiteName))
     private var languageCode: String = "system"
 
+    @State private var confirmClearHistory = false
+
+    @AppStorage(MenuBarExtraContent<EmptyView>.defaultsKey,
+                store: UserDefaults(suiteName: Constants.Storage.preferencesSuiteName))
+    private var menuBarExtraEnabled: Bool = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -92,9 +84,13 @@ private struct GeneralPane: View {
                 VStack(alignment: .leading, spacing: 8) {
                     MonoTag(text: String(localized: "prefs.general", defaultValue: "General"))
                     Text(String(localized: "prefs.general", defaultValue: "General"))
-                        .font(.scaled(size: 22, weight: .semibold))
+                        .fpFont(size: 22, weight: .semibold)
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
+                }
+
+                if !appState.certificatePinningActive {
+                    PinningDisabledNotice()
                 }
 
                 // Appearance section
@@ -128,6 +124,59 @@ private struct GeneralPane: View {
                     }
                 }
 
+                // Menu bar extra (free, off by default)
+                VStack(alignment: .leading, spacing: 10) {
+                    MonoTag(text: String(localized: "prefs.menuBar.section", defaultValue: "Menu bar"),
+                            size: 10, color: FPColor.textMutedDim, prefix: nil)
+                    SettingsCard {
+                        SettingRow(
+                            label: "prefs.menuBar.toggle",
+                            sub: "prefs.menuBar.footer",
+                            first: true
+                        ) {
+                            FPToggle(isOn: $menuBarExtraEnabled)
+                                .accessibilityLabel(Text("prefs.menuBar.toggle", bundle: .main))
+                        }
+                    }
+                }
+
+                // History section (U-4)
+                VStack(alignment: .leading, spacing: 10) {
+                    MonoTag(text: String(localized: "history.title", defaultValue: "Purge history"),
+                            size: 10, color: FPColor.textMutedDim, prefix: nil)
+                    SettingsCard {
+                        SettingRow(
+                            label: "history.title",
+                            sub: "history.settings.footer",
+                            first: true
+                        ) {
+                            Button(role: .destructive) {
+                                confirmClearHistory = true
+                            } label: {
+                                Text("history.clear", bundle: .main)
+                            }
+                            .disabled(appState.purgeHistory.events.isEmpty)
+                        }
+                    }
+                }
+                .confirmationDialog(
+                    Text("history.clear.confirm.title", bundle: .main),
+                    isPresented: $confirmClearHistory,
+                    titleVisibility: .visible
+                ) {
+                    Button(role: .destructive) {
+                        appState.purgeHistory.clear()
+                    } label: {
+                        Text("history.clear", bundle: .main)
+                    }
+                    Button(role: .cancel) {} label: {
+                        Text("action.cancel", bundle: .main)
+                    }
+                    .keyboardShortcut(.defaultAction)
+                } message: {
+                    Text("history.clear.confirm.message", bundle: .main)
+                }
+
                 // Feedback section
                 VStack(alignment: .leading, spacing: 10) {
                     MonoTag(text: String(localized: "mac.settings.feedback",
@@ -140,9 +189,13 @@ private struct GeneralPane: View {
                             first: true
                         ) {
                             FPToggle(isOn: $hapticsEnabled)
+                                .accessibilityLabel(Text("settings.haptics", bundle: .main))
                         }
                     }
                 }
+
+                // Extension point of the linked edition (empty in the free one).
+                ContributionList(appState.edition.contributions(for: .settingsSections))
             }
             .padding(24)
         }
@@ -157,6 +210,8 @@ private struct AccountsPane: View {
     @State private var showAddAccount = false
     @State private var editing: StoredAccount?
     @State private var renameDraft = ""
+    @State private var showRemoveError = false
+    @State private var pendingRemoval: StoredAccount?
 
     var body: some View {
         ScrollView {
@@ -169,12 +224,12 @@ private struct AccountsPane: View {
                         appState.accounts.count
                     ))
                     Text(String(localized: "settings.accounts", defaultValue: "API Accounts"))
-                        .font(.scaled(size: 22, weight: .semibold))
+                        .fpFont(size: 22, weight: .semibold)
                         .tracking(-0.44)
                         .foregroundStyle(FPColor.text)
                     Text(String(localized: "mac.accounts.subtitle",
                                 defaultValue: "Add one token per Cloudflare account. All stored in Keychain."))
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(FPColor.textMuted)
                 }
 
@@ -189,7 +244,7 @@ private struct AccountsPane: View {
                                 editing = account
                                 renameDraft = account.label
                             },
-                            onRemove: { appState.removeAccount(account) }
+                            onRemove: { pendingRemoval = account }
                         )
                     }
 
@@ -199,15 +254,15 @@ private struct AccountsPane: View {
                     } label: {
                         HStack(spacing: 10) {
                             Text("+")
-                                .font(.scaled(size: 16, weight: .medium))
-                                .foregroundStyle(FPColor.accent)
+                                .fpFont(size: 16, weight: .medium)
+                                .foregroundStyle(FPColor.accentText)
                             Text("accounts.add", bundle: .main)
-                                .font(.scaled(size: 13, weight: .medium))
-                                .foregroundStyle(FPColor.accent)
+                                .fpFont(size: 13, weight: .medium)
+                                .foregroundStyle(FPColor.accentText)
                             Spacer()
                             Text(String(localized: "mac.accounts.addHint",
                                         defaultValue: "opens dash.cloudflare.com"))
-                                .font(.scaled(size: 10, design: .monospaced))
+                                .fpFont(size: 10, design: .monospaced)
                                 .foregroundStyle(FPColor.textMuted)
                         }
                         .padding(.horizontal, 16)
@@ -225,6 +280,12 @@ private struct AccountsPane: View {
             .padding(24)
         }
         .background(FPColor.bg)
+        .accountRemovalErrorAlert(isPresented: $showRemoveError)
+        .accountRemovalConfirmation(pending: $pendingRemoval) { account in
+            if !appState.removeAccountReportingFailure(account) {
+                showRemoveError = true
+            }
+        }
         .sheet(isPresented: $showAddAccount) {
             AddAccountSheet(isPresented: $showAddAccount)
                 .frame(minWidth: 500, minHeight: 520)
@@ -269,13 +330,13 @@ private struct AccountRowMac: View {
             // Top row: dot + label + status pill + menu
             HStack(spacing: 10) {
                 Circle()
-                    .fill(isActive ? FPColor.accent : FPColor.info)
+                    .fill(isActive ? FPColor.accentText : FPColor.info)
                     .frame(width: 8, height: 8)
                 Text(account.label)
-                    .font(.scaled(size: 14, weight: .semibold))
+                    .fpFont(size: 14, weight: .semibold)
                     .foregroundStyle(FPColor.text)
                 if isActive {
-                    FPStatusPill(color: FPColor.ok, label: "Active")
+                    FPStatusPill(color: FPColor.ok, label: String(localized: "accounts.active", defaultValue: "Active"))
                 }
                 Spacer()
                 Menu {
@@ -306,24 +367,27 @@ private struct AccountRowMac: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.scaled(size: 13, weight: .semibold))
+                        .fpFont(size: 13, weight: .semibold)
                         .foregroundStyle(FPColor.textMuted)
                         .frame(width: 24, height: 20)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel(Text(String(format: String(localized: "a11y.accountActions",
+                                                               defaultValue: "Actions for %@"),
+                                                account.label)))
             }
 
             // Meta grid: scope / token / storage
             HStack(alignment: .top, spacing: 16) {
                 metaCell(
-                    label: "Scope",
+                    label: String(localized: "mac.account.meta.scope", defaultValue: "Scope"),
                     value: account.cloudflareAccountID ?? "—",
                     mono: true
                 )
                 metaCell(
-                    label: "Token",
+                    label: String(localized: "mac.account.meta.token", defaultValue: "Token"),
                     value: "•••• •••• \(String(account.id.suffix(4)))",
                     mono: true
                 )
@@ -335,7 +399,7 @@ private struct AccountRowMac: View {
                         Text("✓").foregroundStyle(FPColor.ok)
                         Text(String(localized: "mac.about.spec.storage.value",
                                     defaultValue: "Keychain · device-local"))
-                            .font(.scaled(size: 12))
+                            .fpFont(size: 12)
                             .foregroundStyle(FPColor.textDim)
                     }
                 }
@@ -351,6 +415,8 @@ private struct AccountRowMac: View {
         )
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onSelect() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
     @ViewBuilder
@@ -358,7 +424,7 @@ private struct AccountRowMac: View {
         VStack(alignment: .leading, spacing: 4) {
             MonoTag(text: label, size: 9, color: FPColor.textMutedDim, prefix: nil)
             Text(value)
-                .font(mono ? .scaled(size: 12, design: .monospaced) : .scaled(size: 12))
+                .fpFont(size: 12, design: mono ? .monospaced : .default)
                 .foregroundStyle(FPColor.textDim)
                 .lineLimit(1)
                 .truncationMode(.middle)

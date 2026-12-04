@@ -15,7 +15,7 @@ struct IOSGlobeIcon: View {
             Circle()
                 .strokeBorder(color.opacity(0.4), lineWidth: 1.5)
             Image(systemName: "globe")
-                .font(.scaled(size: size * 0.45, weight: .regular))
+                .fpFont(size: size * 0.45, weight: .regular)
                 .foregroundStyle(color)
         }
         .frame(width: size, height: size)
@@ -30,7 +30,7 @@ struct IOSPill: View {
 
     var body: some View {
         Text(label)
-            .font(.scaled(size: 11, weight: .semibold))
+            .fpFont(size: 11, weight: .semibold)
             .tracking(0.2)
             .foregroundStyle(soft ? color : .black)
             .padding(.horizontal, 8)
@@ -49,7 +49,7 @@ struct IOSStarIcon: View {
 
     var body: some View {
         Image(systemName: filled ? "star.fill" : "star")
-            .font(.scaled(size: size, weight: .regular))
+            .fpFont(size: size, weight: .regular)
             .foregroundStyle(filled ? FPColor.iOS.yellow : FPColor.iOS.mutedDim)
     }
 }
@@ -61,7 +61,7 @@ struct IOSChevron: View {
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.scaled(size: size, weight: .semibold))
+            .fpFont(size: size, weight: .semibold)
             .foregroundStyle(color)
     }
 }
@@ -73,9 +73,11 @@ struct IOSOverline: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.scaled(size: 10, weight: .semibold))
+            .fpFont(size: 10, weight: .semibold)
             .tracking(0.8)
             .foregroundStyle(color)
+            // VoiceOver reads the original casing, not the shouty capitals.
+            .accessibilityLabel(Text(text))
     }
 }
 
@@ -89,13 +91,9 @@ struct IOSMetaCell: View {
         VStack(alignment: .leading, spacing: 6) {
             IOSOverline(text: label)
             Text(value)
-                .font(
-                    mono
-                        ? .scaled(size: 14, weight: .medium, design: .monospaced)
-                        : .scaled(size: 14, weight: .medium)
-                )
+                .fpFont(size: 14, weight: .medium, design: mono ? .monospaced : .default)
                 .foregroundStyle(FPColor.iOS.text)
-                .lineLimit(1)
+                .axLineLimit()
                 .truncationMode(.tail)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,51 +127,55 @@ struct IOSSearchBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.scaled(size: 15, weight: .medium))
+                .fpFont(size: 15, weight: .medium)
                 .foregroundStyle(FPColor.iOS.muted)
-            ZStack(alignment: .leading) {
-                if text.isEmpty {
-                    Text(placeholder)
-                        .font(.scaled(size: 15))
-                        .foregroundStyle(FPColor.iOS.muted)
-                }
-                TextField("", text: $text)
+                .accessibilityHidden(true)
+            // A real prompt (not a Text drawn behind an empty-titled field) so
+            // VoiceOver and Voice Control get the field's name (A-4).
+            TextField(text: $text, prompt: Text(placeholder).foregroundStyle(FPColor.iOS.muted)) {
+                Text(placeholder)
+            }
                     .textFieldStyle(.plain)
-                    .font(.scaled(size: 15))
+                    .fpFont(size: 15)
                     .foregroundStyle(FPColor.iOS.text)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .focused($focused)
                     .submitLabel(.search)
                     .onSubmit { focused = false }
-            }
             if !text.isEmpty {
                 Button {
                     text = ""
                     focused = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.scaled(size: 15))
+                        .fpFont(size: 15)
                         .foregroundStyle(FPColor.iOS.muted)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text("a11y.clearSearch", bundle: .main))
             }
             if focused {
                 Button {
                     focused = false
                 } label: {
                     Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.scaled(size: 15, weight: .medium))
-                        .foregroundStyle(FPColor.iOS.accent)
-                        .padding(.leading, 2)
+                        .fpFont(size: 15, weight: .medium)
+                        .foregroundStyle(FPColor.iOS.accentText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text("a11y.hideKeyboard", bundle: .main))
                 .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: focused)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .fpAnimation(.easeOut(duration: 0.15), value: focused)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .frame(minHeight: 44)
         .background(FPColor.iOS.card)
         .clipShape(RoundedRectangle(cornerRadius: FPRadiusIOS.search, style: .continuous))
         .overlay(
@@ -197,37 +199,46 @@ struct IOSAccountPill: View {
                         .fill(FPColor.iOS.accent.opacity(0.2))
                         .frame(width: 22, height: 22)
                     Image(systemName: "person.fill")
-                        .font(.scaled(size: 11, weight: .semibold))
-                        .foregroundStyle(FPColor.iOS.accent)
+                        .fpFont(size: 11, weight: .semibold)
+                        .foregroundStyle(FPColor.iOS.accentText)
                 }
                 Text(name)
-                    .font(.scaled(size: 14, weight: .semibold))
-                    .foregroundStyle(FPColor.iOS.accent)
+                    .fpFont(size: 14, weight: .semibold)
+                    .foregroundStyle(FPColor.iOS.accentText)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(FPColor.iOS.accent.opacity(0.12), in: Capsule())
+            // 44 pt hit target around the 34 pt capsule (A-9).
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(name))
+        .accessibilityHint(Text("a11y.accountPill.hint", bundle: .main))
+        .accessibilityIdentifier("accountPill")
     }
 }
 
 // MARK: - Round icon button (40pt)
 struct IOSRoundIconButton: View {
     let systemImage: String
-    var tint: Color = FPColor.iOS.accent
+    var tint: Color = FPColor.iOS.accentText
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.scaled(size: 15, weight: .semibold))
+                .fpFont(size: 15, weight: .semibold)
                 .foregroundStyle(tint)
                 .frame(width: 40, height: 40)
                 .background(FPColor.iOS.card, in: Circle())
                 .overlay(Circle().strokeBorder(FPColor.iOS.border, lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -242,11 +253,11 @@ struct IOSFloatingCTA: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: "flame.fill")
-                    .font(.scaled(size: 16, weight: .bold))
+                    .fpFont(size: 16, weight: .bold)
                 Text(label)
-                    .font(.scaled(size: 16, weight: .bold))
+                    .fpFont(size: 16, weight: .bold)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(FPColor.onAccent)
             .padding(.horizontal, 22)
             .padding(.vertical, 14)
             .background(
@@ -263,68 +274,11 @@ struct IOSFloatingCTA: View {
     }
 }
 
-// MARK: - Floating tab bar (custom pill)
-/// Tab identifier — extracted from IOSFloatingTabBar so consumers can hold
-/// State without naming the generic instantiation.
-enum IOSTabID: Hashable { case zones, settings }
-
-/// 3-slot pill: [Zones] · [Bulk flame menu] · [Settings]. The center slot is
-/// not a tab — it's a Menu trigger. Per 1.6.1 feedback the bulk icon lives
-/// inside the tab bar, centered between the two tabs.
-struct IOSFloatingTabBar<BulkContent: View>: View {
-    typealias Tab = IOSTabID
-    @Binding var active: Tab
-    @ViewBuilder let bulkMenu: () -> BulkContent
-
-    var body: some View {
-        HStack(spacing: 6) {
-            tabButton(.zones, system: "globe", label: "Zones")
-            bulkButton
-            tabButton(.settings, system: "gearshape.fill", label: "Settings")
-        }
-        .padding(6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .background(FPColor.iOS.bgElev.opacity(0.88), in: Capsule())
-        .overlay(Capsule().strokeBorder(FPColor.iOS.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.25), radius: 18, x: 0, y: 10)
-    }
-
-    @ViewBuilder
-    private func tabButton(_ tab: Tab, system: String, label: LocalizedStringResource) -> some View {
-        let isActive = active == tab
-        Button {
-            withAnimation(.easeOut(duration: 0.18)) { active = tab }
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: system)
-                    .font(.scaled(size: 18, weight: .semibold))
-                Text(label)
-                    .font(.scaled(size: 10, weight: .semibold))
-            }
-            .foregroundStyle(isActive ? FPColor.iOS.accent : FPColor.iOS.muted)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var bulkButton: some View {
-        Menu {
-            bulkMenu()
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(FPColor.iOS.accent)
-                Image(systemName: "flame.fill")
-                    .font(.scaled(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 48, height: 48)
-            .shadow(color: FPColor.iOS.accent.opacity(0.35), radius: 12, x: 0, y: 5)
-        }
-        .menuOrder(.fixed)
-        .buttonStyle(.plain)
-    }
+// MARK: - Tabs
+enum IOSTabID: Hashable {
+    case zones, history, settings
+    /// A screen of the linked edition, by contribution ID.
+    case edition(String)
 }
 
 // MARK: - Purge gradient CTA (primary action on zone detail)
@@ -340,23 +294,27 @@ struct IOSPurgeGradientCTA: View {
                     RoundedRectangle(cornerRadius: FPRadiusIOS.iconChip, style: .continuous)
                         .fill(.white.opacity(0.2))
                     Image(systemName: "flame.fill")
-                        .font(.scaled(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .fpFont(size: 20, weight: .semibold)
+                        .foregroundStyle(FPColor.onAccent)
                 }
                 .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
 
+                // Near-black text on the orange, at full opacity: white gave 2.65:1
+                // and 85 % of #1A1A1A drops to 4.22:1 (A-8).
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.scaled(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
+                        .fpFont(size: 17, weight: .bold)
+                        .foregroundStyle(FPColor.onAccent)
                     Text(subtitle)
-                        .font(.scaled(size: 13))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .fpFont(size: 13)
+                        .foregroundStyle(FPColor.onAccent)
                 }
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right")
-                    .font(.scaled(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .fpFont(size: 14, weight: .bold)
+                    .foregroundStyle(FPColor.onAccent)
+                    .accessibilityHidden(true)
             }
             .padding(16)
             .background(
@@ -376,7 +334,7 @@ struct IOSPurgeGradientCTA: View {
 // MARK: - Neutral action card (Selective purge / Copy zone ID)
 struct IOSActionCard: View {
     let icon: String
-    var iconColor: Color = FPColor.iOS.accent
+    var iconColor: Color = FPColor.iOS.accentText
     let title: LocalizedStringResource
     var subtitle: LocalizedStringResource?
     var monoAccessory: String?
@@ -389,23 +347,23 @@ struct IOSActionCard: View {
                     RoundedRectangle(cornerRadius: FPRadiusIOS.iconChip, style: .continuous)
                         .fill(FPColor.iOS.cardSoft)
                     Image(systemName: icon)
-                        .font(.scaled(size: 18, weight: .semibold))
+                        .fpFont(size: 18, weight: .semibold)
                         .foregroundStyle(iconColor)
                 }
                 .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.scaled(size: 16, weight: .semibold))
+                        .fpFont(size: 16, weight: .semibold)
                         .foregroundStyle(FPColor.iOS.text)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.scaled(size: 13))
+                            .fpFont(size: 13)
                             .foregroundStyle(FPColor.iOS.muted)
                     }
                     if let monoAccessory {
                         Text(monoAccessory)
-                            .font(.scaled(size: 12, design: .monospaced))
+                            .fpFont(size: 12, design: .monospaced)
                             .foregroundStyle(FPColor.iOS.mutedDim)
                             .lineLimit(1)
                             .truncationMode(.middle)

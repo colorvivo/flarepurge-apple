@@ -13,11 +13,11 @@ struct SettingRow<Trailing: View>: View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(label)
-                    .font(.scaled(size: 13, weight: .medium))
+                    .fpFont(size: 13, weight: .medium)
                     .foregroundStyle(FPColor.text)
                 if let sub {
                     Text(sub)
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -73,10 +73,10 @@ struct FPSelectChip<T: Hashable>: View {
                 Text(currentLabel)
                     .foregroundStyle(FPColor.text)
                 Image(systemName: "chevron.down")
-                    .font(.scaled(size: 9, weight: .semibold))
+                    .fpFont(size: 9, weight: .semibold)
                     .foregroundStyle(FPColor.textMuted)
             }
-            .font(.scaled(size: 12))
+            .fpFont(size: 12)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(FPColor.panelSoft, in: RoundedRectangle(cornerRadius: FPRadius.sm, style: .continuous))
@@ -99,10 +99,11 @@ struct FPSelectChip<T: Hashable>: View {
 /// 36×22 pill with orange fill when ON + white handle with subtle shadow.
 struct FPToggle: View {
     @Binding var isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.18)) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                 isOn.toggle()
             }
         } label: {
@@ -116,10 +117,11 @@ struct FPToggle: View {
                     .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
                     .padding(2)
             }
-            .animation(.easeOut(duration: 0.18), value: isOn)
+            .fpAnimation(.easeOut(duration: 0.18), value: isOn)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(isOn ? "On" : "Off"))
+        .buttonStyle(.fpFocusRing(cornerRadius: 11))
+        // The row supplies the label; the switch reports its state.
+        .accessibilityValue(Text(isOn ? "a11y.on" : "a11y.off", bundle: .main))
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -130,7 +132,7 @@ struct KeyboardChip: View {
 
     var body: some View {
         Text(keys)
-            .font(.scaled(size: 12, design: .monospaced))
+            .fpFont(size: 12, design: .monospaced)
             .foregroundStyle(FPColor.text)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

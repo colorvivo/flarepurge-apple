@@ -1,5 +1,6 @@
 import SwiftUI
 import CloudflareKit
+import EditionKit
 
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
@@ -27,17 +28,21 @@ struct SettingsView: View {
                     .listRowSeparator(.hidden)
             }
             #endif
+            if !appState.certificatePinningActive {
+                Section {
+                    PinningDisabledNotice()
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            }
             accountsSection
+            historySection
             preferencesSection
             appearanceSection
+            // Extension point of the linked edition (empty in the free one).
+            ContributionList(appState.edition.contributions(for: .settingsSections))
             aboutSection
-            #if os(iOS)
-            Section {
-                Color.clear.frame(height: 120)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
-            #endif
         }
         #if os(macOS)
         .listStyle(.inset)
@@ -57,18 +62,18 @@ struct SettingsView: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(Color.green.opacity(0.15))
                 Image(systemName: "lock.shield.fill")
-                    .font(.scaled(size: 17, weight: .semibold))
+                    .fpFont(size: 17, weight: .semibold)
                     .foregroundStyle(Color.green)
             }
             .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "ios.tokens.stayOnDevice.title",
                             defaultValue: "Tokens stay on this device"))
-                    .font(.scaled(size: 15, weight: .semibold))
+                    .fpFont(size: 15, weight: .semibold)
                     .foregroundStyle(.primary)
                 Text(String(localized: "ios.tokens.stayOnDevice.sub",
                             defaultValue: "Stored in Keychain · No backend · No tracking"))
-                    .font(.scaled(size: 12))
+                    .fpFont(size: 12)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -105,13 +110,55 @@ struct SettingsView: View {
         }
     }
 
+    @State private var confirmClearHistory = false
+
+    /// Purge history: open it, and clear it (U-4: "erasable in Settings").
+    private var historySection: some View {
+        Section {
+            NavigationLink {
+                PurgeHistoryView()
+            } label: {
+                SettingsRow(icon: "clock.arrow.circlepath", tint: FPColor.accent,
+                            iconColor: FPColor.onAccent, title: "history.title") {
+                    Text("\(appState.purgeHistory.events.count)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Button(role: .destructive) {
+                confirmClearHistory = true
+            } label: {
+                Text("history.clear", bundle: .main)
+            }
+            .disabled(appState.purgeHistory.events.isEmpty)
+            .confirmationDialog(
+                Text("history.clear.confirm.title", bundle: .main),
+                isPresented: $confirmClearHistory,
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive) {
+                    appState.purgeHistory.clear()
+                } label: {
+                    Text("history.clear", bundle: .main)
+                }
+                Button(role: .cancel) {} label: {
+                    Text("action.cancel", bundle: .main)
+                }
+            } message: {
+                Text("history.clear.confirm.message", bundle: .main)
+            }
+        } footer: {
+            Text("history.settings.footer", bundle: .main)
+        }
+    }
+
     private var preferencesSection: some View {
         Section {
             Toggle(isOn: $hapticsEnabled) {
                 SettingsRow(icon: "waveform", tint: .red, title: "settings.haptics")
             }
             #if os(iOS)
-            .tint(Color.orange)
+            .tint(FPColor.accent)
             #endif
         } header: {
             Text("settings.section.preferences", bundle: .main)
@@ -132,6 +179,26 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
 
+            #if os(iOS)
+            // iOS has a per-app language setting; send people there instead
+            // of keeping a second, app-internal switch that needs a relaunch.
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                SettingsRow(icon: "globe", tint: .teal,
+                            title: LocalizedStringResource(
+                                stringLiteral: String(localized: "settings.language",
+                                                      defaultValue: "Language"))) {
+                    Image(systemName: "arrow.up.forward.app")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.primary)
+            .accessibilityHint(Text("settings.language.systemHint", bundle: .main))
+            #else
             Picker(selection: $languageCode) {
                 ForEach(AppLanguageOption.supported) { lang in
                     Text(lang.displayName).tag(lang.id)
@@ -146,12 +213,17 @@ struct SettingsView: View {
             .onChange(of: languageCode) { _, new in
                 AppLanguageApplier.apply(new)
             }
+            #endif
         } header: {
             Text(String(localized: "settings.section.appearance",
                         defaultValue: "Appearance"))
         } footer: {
+            #if os(iOS)
+            Text("settings.language.systemFooter", bundle: .main)
+            #else
             Text(String(localized: "settings.language.footer",
                         defaultValue: "Applies on next launch."))
+            #endif
         }
     }
 
@@ -169,17 +241,22 @@ struct SettingsView: View {
 struct SettingsRow<Trailing: View>: View {
     let icon: String
     let tint: Color
+    /// Glyph colour on the tint. White by default; `FPColor.onAccent` on
+    /// the brand orange (white there is 2.65:1).
+    let iconColor: Color
     let title: LocalizedStringResource
     @ViewBuilder let trailing: () -> Trailing
 
     init(
         icon: String,
         tint: Color,
+        iconColor: Color = .white,
         title: LocalizedStringResource,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
     ) {
         self.icon = icon
         self.tint = tint
+        self.iconColor = iconColor
         self.title = title
         self.trailing = trailing
     }
@@ -192,15 +269,15 @@ struct SettingsRow<Trailing: View>: View {
                     .fill(tint.gradient)
                     .frame(width: 32, height: 32)
                 Image(systemName: icon)
-                    .font(.scaled(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .fpFont(size: 16, weight: .semibold)
+                    .foregroundStyle(iconColor)
                 #else
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(tint.gradient)
                     .frame(width: 28, height: 28)
                 Image(systemName: icon)
-                    .font(.scaled(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .fpFont(size: 14, weight: .semibold)
+                    .foregroundStyle(iconColor)
                 #endif
             }
             Text(title)
@@ -218,6 +295,8 @@ struct AccountsView: View {
     let onAddAccount: (() -> Void)?
     @State private var editing: StoredAccount?
     @State private var renameDraft: String = ""
+    @State private var showRemoveError = false
+    @State private var pendingRemoval: StoredAccount?
 
     var body: some View {
         List {
@@ -234,7 +313,7 @@ struct AccountsView: View {
                     )
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
-                            appState.removeAccount(account)
+                            pendingRemoval = account
                         } label: {
                             Label {
                                 Text("accounts.remove", bundle: .main)
@@ -252,7 +331,8 @@ struct AccountsView: View {
                                 Image(systemName: "pencil")
                             }
                         }
-                        .tint(.accentColor)
+                        // System swipe actions always draw a white label.
+                        .tint(FPColor.accentDeep)
                     }
                 }
             } footer: {
@@ -266,14 +346,15 @@ struct AccountsView: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(Color.accentColor.gradient)
+                                    .fill(FPColor.accent.gradient)
                                     .frame(width: 28, height: 28)
                                 Image(systemName: "plus")
-                                    .font(.scaled(size: 14, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .fpFont(size: 14, weight: .bold)
+                                    .foregroundStyle(FPColor.onAccent)
                             }
+                            .accessibilityHidden(true)
                             Text("accounts.add", bundle: .main)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(FPColor.accentText)
                                 .fontWeight(.medium)
                         }
                     }
@@ -287,6 +368,12 @@ struct AccountsView: View {
         .listStyle(.insetGrouped)
         #endif
         .navigationTitle(Text("settings.accounts", bundle: .main))
+        .accountRemovalErrorAlert(isPresented: $showRemoveError)
+        .accountRemovalConfirmation(pending: $pendingRemoval) { account in
+            if !appState.removeAccountReportingFailure(account) {
+                showRemoveError = true
+            }
+        }
         .alert(
             Text("accounts.rename", bundle: .main),
             isPresented: Binding(
@@ -332,8 +419,8 @@ private struct AccountRow: View {
                         .fill(isActive ? FPColor.accent : Color.secondary.opacity(0.3))
                         .frame(width: 32, height: 32)
                     Image(systemName: "key.fill")
-                        .font(.scaled(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .fpFont(size: 14, weight: .semibold)
+                        .foregroundStyle(isActive ? FPColor.onAccent : .white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -346,7 +433,7 @@ private struct AccountRow: View {
                                     .fill(FPColor.ok)
                                     .frame(width: 5, height: 5)
                                 Text("accounts.active", bundle: .main)
-                                    .font(.scaled(size: 10, weight: .semibold, design: .monospaced))
+                                    .fpFont(size: 10, weight: .semibold, design: .monospaced)
                                     .tracking(0.6)
                                     .foregroundStyle(FPColor.ok)
                                     .textCase(.uppercase)
@@ -367,9 +454,9 @@ private struct AccountRow: View {
                 Spacer()
                 Button(action: onRename) {
                     Image(systemName: "pencil")
-                        .font(.scaled(size: 13))
+                        .fpFont(size: 13)
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -378,6 +465,7 @@ private struct AccountRow: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 }
 
@@ -422,7 +510,7 @@ struct AboutView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
                     .listRowBackground(Color.clear)
                 Text("mac.about.disclaimer", bundle: .main)
-                    .font(.scaled(size: 9, weight: .medium, design: .monospaced))
+                    .fpFont(size: 9, weight: .medium, design: .monospaced)
                     .tracking(1.0)
                     .foregroundStyle(.tertiary)
                     .textCase(.uppercase)
@@ -460,12 +548,15 @@ struct AboutHero: View {
             HStack(spacing: 0) {
                 Text("Flare")
                     .font(.title2.weight(.bold))
+                    // Wordmark (logotype): keeps the brand orange.
                     .foregroundStyle(FPColor.accent)
                 Text("Purge")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(.primary)
             }
             .tracking(-0.3)
+            // A logotype: "Flare" stays on the left in right-to-left languages.
+            .environment(\.layoutDirection, .leftToRight)
             Text(Bundle.main.displayVersion)
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -488,12 +579,12 @@ struct LegalCreditsBlock: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .tint(.accentColor)
+                .tint(FPColor.accentText)
             Text(.init(ideaMarkdown))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .tint(.accentColor)
+                .tint(FPColor.accentText)
         }
         .frame(maxWidth: .infinity)
     }

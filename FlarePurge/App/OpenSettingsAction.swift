@@ -1,14 +1,8 @@
 import SwiftUI
 
-/// Lets any view trigger the app's Settings sheet via the environment.
-///
-/// We replaced SwiftUI's native `Settings { … }` scene (which produced a
-/// non-modal floating window on Mac and occasionally duplicated the
-/// "Settings…" menu item) with a `.sheet` anchored on the main window.
-/// The `@State` flag that drives the sheet lives at the `App` level, so
-/// any descendant view that needs to open Settings — the sidebar row, a
-/// keyboard shortcut, the menu bar command — reads the callback from
-/// here.
+/// Lets any view open Settings via the environment. On Mac it opens the
+/// `Settings` scene window (UX audit 2026-12, U-14; it used to be a modal
+/// sheet); the App wires it to SwiftUI's `openSettings`.
 private struct OpenSettingsActionKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }

@@ -1,5 +1,10 @@
 import SwiftUI
 import CloudflareKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 struct ZoneTableRowItem: Identifiable, Hashable {
     let zone: Zone
@@ -16,6 +21,8 @@ struct ZoneTableRowItem: Identifiable, Hashable {
         }
         return name
     }
+    /// Sort key: zones never purged go last in descending order.
+    var lastPurgeSortKey: Date { lastPurge ?? .distantPast }
     var lastPurgeDescription: String {
         guard let lastPurge else { return "—" }
         return lastPurge.formatted(.relative(presentation: .numeric))
@@ -24,8 +31,10 @@ struct ZoneTableRowItem: Identifiable, Hashable {
 
 struct ZoneTableView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selectedZone: Zone?
-    @State private var viewModel: ZoneListViewModel?
+    private var viewModel: ZoneListViewModel? { appState.activeZoneList }
     @State private var sortOrder: [KeyPathComparator<ZoneTableRowItem>] = [
         KeyPathComparator(\ZoneTableRowItem.name, order: .forward)
     ]
@@ -35,7 +44,12 @@ struct ZoneTableView: View {
     @State private var accountFilterID: String?
     @State private var isRefreshingAll: Bool = false
     @State private var refreshToast: String?
+    /// A URL from the search to purge in its zone (R1), and its result.
+    @State private var urlPurge: URLPurgeRequest?
+    @State private var urlPurgeFeedback: PurgeFeedback?
     @FocusState private var searchFocused: Bool
+    /// The account whose rejected token is being replaced.
+    @State private var tokenToReplace: StoredAccount?
 
     var body: some View {
         Group {
@@ -44,15 +58,11 @@ struct ZoneTableView: View {
                     // Reload on API account change — see ZoneListView for the rationale.
                     .task(id: appState.activeAccount?.id) {
                         selectedZone = nil
-                        await viewModel.load()
+                        searchText = viewModel.searchText
+                        await viewModel.loadIfNeeded()
                     }
             } else {
                 ProgressView()
-            }
-        }
-        .onAppear {
-            if viewModel == nil {
-                viewModel = ZoneListViewModel(appState: appState)
             }
         }
     }
@@ -66,7 +76,7 @@ struct ZoneTableView: View {
             EmptyStateView(
                 systemImage: "globe",
                 title: "empty.zones.title",
-                subtitle: "empty.zones.subtitle"
+                subtitle: "empty.zones.subtitle.activeOnly"
             )
         case .error(let message):
             VStack(spacing: 16) {
@@ -76,12 +86,29 @@ struct ZoneTableView: View {
                 Text(message)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
-                Button("action.retry") { Task { await viewModel.refresh() } }
+                if let account = rejectedTokenAccount(viewModel: viewModel) {
+                    // Retrying cannot fix a token Cloudflare rejects.
+                    Button("zoneList.replaceToken") { tokenToReplace = account }
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("action.retry") { Task { await viewModel.refresh() } }
+                }
             }
             .padding()
+            .sheet(item: $tokenToReplace) { account in
+                ReplaceTokenSheet(account: account) {
+                    Task { await viewModel.refresh() }
+                }
+            }
         case .loaded:
             tableContent(viewModel: viewModel)
         }
+    }
+
+    private func rejectedTokenAccount(viewModel: ZoneListViewModel) -> StoredAccount? {
+        guard viewModel.tokenRejected, !appState.isDemoMode else { return nil }
+        let id = viewModel.accountID ?? appState.activeAccount?.id
+        return appState.accounts.first { $0.id == id }
     }
 
     @ViewBuilder
@@ -102,15 +129,43 @@ struct ZoneTableView: View {
                 isFiltered: showFavoritesOnly || !searchText.isEmpty || accountFilterID != nil,
                 searchFocused: $searchFocused
             )
+            TokenExpiryBanner()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            if let match = viewModel.urlMatch {
+                let url = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                ZoneURLMatchCard(
+                    match: match,
+                    url: url,
+                    onOpen: { selectedZone = $0 },
+                    onPurgeURL: { zone in urlPurge = URLPurgeRequest(zone: zone, url: url) },
+                    onSwitchAccount: { id in appState.switchToAccount(id: id, search: url) }
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
             zoneTable(items: items, viewModel: viewModel)
         }
-        .background(
-            // Invisible button that captures ⌘F to focus the search field.
-            Button("") { searchFocused = true }
-                .keyboardShortcut("f", modifiers: .command)
-                .opacity(0)
-                .allowsHitTesting(false)
-        )
+        .overlay(alignment: .bottom) {
+            if let urlPurgeFeedback {
+                PurgeResultBanner(feedback: urlPurgeFeedback) { self.urlPurgeFeedback = nil }
+                    .padding(.bottom, 16)
+            }
+        }
+        // The Purge menu (⌘F, ⌘R, ⌘⌫, ⇧⌘P, ⌘1–9) acts on this table (U-5).
+        .focusedSceneValue(\.zoneTableCommands, ZoneTableCommands(
+            selectedZone: selectedZone,
+            isSearchFocused: searchFocused,
+            select: { zone in
+                searchText = ""
+                viewModel.searchText = ""
+                showFavoritesOnly = false
+                accountFilterID = nil
+                selectedZone = zone
+            },
+            focusSearch: { searchFocused = true },
+            reload: { Task { await refreshCurrent(viewModel: viewModel) } }
+        ))
         #else
         zoneTable(items: items, viewModel: viewModel)
         #endif
@@ -122,25 +177,31 @@ struct ZoneTableView: View {
             TableColumn(Text("zoneTable.name", bundle: .main), value: \.name) { row in
                 HStack(spacing: 10) {
                     Button {
-                        viewModel.toggleFavorite(row.zone)
+                        viewModel.toggleFavorite(row.zone, undoManager: undoManager)
                     } label: {
                         Image(systemName: row.isFavorite ? "star.fill" : "star")
-                            .foregroundStyle(row.isFavorite ? FPColor.accent : Color.secondary.opacity(0.5))
-                            .font(.scaled(size: 13))
+                            .foregroundStyle(row.isFavorite ? FPColor.accentText : Color.secondary)
+                            .fpFont(size: 13)
                             .frame(width: 18)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(row.isFavorite ? "zoneRow.a11y.removeFavorite" : "zoneRow.a11y.addFavorite", bundle: .main))
+                    .help(Text(row.isFavorite ? "zoneRow.a11y.removeFavorite" : "zoneRow.a11y.addFavorite", bundle: .main))
                     Circle()
                         .fill(row.zone.isActive ? FPColor.ok : FPColor.warn)
                         .frame(width: 7, height: 7)
                         .help(ZoneStatusLabel.localized(row.status))
                         .accessibilityLabel(Text(ZoneStatusLabel.localized(row.status)))
                     Text(row.name)
-                        .font(.scaled(size: 13, weight: row.isFavorite ? .semibold : .regular, design: .default))
+                        .fpFont(size: 13, weight: row.isFavorite ? .semibold : .regular, design: .default)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .textSelection(.enabled)
+                    DevelopmentModeBadge(zone: row.zone)
+                    // Not `.textSelection(.enabled)`: on the Mac a selectable
+                    // text takes the mouse-down to start a text selection, so
+                    // a click on the name never reached the table and the row
+                    // was not selected. The name is copied from the row's
+                    // context menu instead.
                 }
                 .padding(.vertical, 2)
             }
@@ -152,7 +213,7 @@ struct ZoneTableView: View {
                         .fill(FPColor.accent.opacity(0.6))
                         .frame(width: 5, height: 5)
                     Text(row.accountName)
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -161,9 +222,9 @@ struct ZoneTableView: View {
             }
             .width(min: 120, ideal: 160, max: 220)
 
-            TableColumn(Text("zoneTable.lastPurge", bundle: .main), value: \.lastPurgeDescription) { row in
+            TableColumn(Text("zoneTable.lastPurge", bundle: .main), value: \.lastPurgeSortKey) { row in
                 Text(row.lastPurgeDescription)
-                    .font(.scaled(size: 12, weight: .regular, design: .monospaced))
+                    .fpFont(size: 12, weight: .regular, design: .monospaced)
                     .foregroundStyle(.secondary)
             }
             .width(min: 90, ideal: 110, max: 140)
@@ -171,13 +232,27 @@ struct ZoneTableView: View {
             ForEach(items) { item in
                 TableRow(item)
                     .contextMenu {
+                        // These titles were plain English strings before 1.7.4.
                         Button {
-                            viewModel.toggleFavorite(item.zone)
+                            viewModel.toggleFavorite(item.zone, undoManager: undoManager)
                         } label: {
-                            Label(
-                                item.isFavorite ? "Remove from favorites" : "Add to favorites",
-                                systemImage: item.isFavorite ? "star.slash" : "star"
-                            )
+                            Label {
+                                Text(item.isFavorite ? "zoneRow.a11y.removeFavorite" : "zoneRow.a11y.addFavorite", bundle: .main)
+                            } icon: {
+                                Image(systemName: item.isFavorite ? "star.slash" : "star")
+                            }
+                        }
+                        FavoriteMoveMenuItems(zone: item.zone, viewModel: viewModel, isFavorite: item.isFavorite)
+                        Divider()
+                        Button {
+                            Self.copyToPasteboard(item.zone.name)
+                        } label: {
+                            Label(String(localized: "zoneTable.context.copyName", defaultValue: "Copy zone name"), systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            Self.copyToPasteboard(item.zone.id)
+                        } label: {
+                            Label(String(localized: "ios.zone.copyId", defaultValue: "Copy zone ID"), systemImage: "number")
                         }
                         Divider()
                         Button {
@@ -232,7 +307,7 @@ struct ZoneTableView: View {
         .overlay(alignment: .top) {
             if let refreshToast {
                 Text(refreshToast)
-                    .font(.scaled(size: 12, weight: .medium))
+                    .fpFont(size: 12, weight: .medium)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -241,16 +316,27 @@ struct ZoneTableView: View {
                     .overlay(Capsule().strokeBorder(FPColor.border, lineWidth: 1))
                     .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 4)
                     .padding(.top, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(FPTransition.moveOrFade(edge: .top, reduceMotion: reduceMotion))
             }
         }
-        .animation(.spring(duration: 0.25), value: refreshToast)
+        .fpAnimation(.spring(duration: 0.25), value: refreshToast)
         #endif
         .sheet(item: $pendingAccountPurge) { target in
             AccountPurgeSheet(target: target) {
                 pendingAccountPurge = nil
             }
             .environment(appState)
+        }
+        .sheet(item: $urlPurge) { request in
+            SelectivePurgeView(zone: request.zone, initialText: request.url) { outcome in
+                urlPurge = nil
+                if let result = PurgeFeedback.selective(outcome, zone: request.zone) {
+                    urlPurgeFeedback = result
+                    Announcer.announce(result.message)
+                }
+            }
+            .environment(appState)
+            .countsAsPurgeSheet()
         }
         .navigationTitle(Text("zoneList.title", bundle: .main))
         #if os(iOS)
@@ -265,20 +351,16 @@ struct ZoneTableView: View {
     @ViewBuilder
     private func bulkPurgeMenu(viewModel: ZoneListViewModel) -> some View {
         let targets = viewModel.accountPurgeTargets
-        let favorites = viewModel.favorites
+        // Every favorite, not only the ones matching the search: the item
+        // says "all favorites".
+        let favorites = viewModel.allFavorites
         let hasAny = !favorites.isEmpty || !targets.isEmpty
 
         if hasAny {
             Menu {
                 if !favorites.isEmpty {
                     Button(role: .destructive) {
-                        let favLabel = String(localized: "mac.bulk.favoritesTarget",
-                                              defaultValue: "All favorites")
-                        pendingAccountPurge = AccountPurgeTarget(
-                            id: "__favorites__",
-                            name: favLabel,
-                            zones: favorites
-                        )
+                        pendingAccountPurge = .allFavorites(favorites)
                     } label: {
                         Label(
                             String(
@@ -321,6 +403,15 @@ struct ZoneTableView: View {
         }
     }
 
+    private static func copyToPasteboard(_ string: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+        #else
+        UIPasteboard.general.string = string
+        #endif
+    }
+
     private func selectionBinding() -> Binding<Zone.ID?> {
         Binding(
             get: { selectedZone?.id },
@@ -329,17 +420,14 @@ struct ZoneTableView: View {
                     selectedZone = nil
                     return
                 }
-                selectedZone = viewModel.favorites.first(where: { $0.id == newID })
-                    ?? viewModel.nonFavoriteGroups
-                        .flatMap { $0.zones }
-                        .first(where: { $0.id == newID })
+                selectedZone = viewModel.allZones.first(where: { $0.id == newID })
             }
         )
     }
 
     private func sortedFilteredItems(viewModel: ZoneListViewModel) -> [ZoneTableRowItem] {
         var base: [ZoneTableRowItem] = viewModel.filteredZones.map {
-            ZoneTableRowItem(zone: $0, isFavorite: viewModel.isFavorite($0), lastPurge: nil)
+            ZoneTableRowItem(zone: $0, isFavorite: viewModel.isFavorite($0), lastPurge: appState.purgeHistory.lastSuccessfulPurge(zoneID: $0.id))
         }
         let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         // When actively searching, we show ALL matching zones regardless of
@@ -379,7 +467,6 @@ struct ZoneTableView: View {
                     Image(systemName: "arrow.clockwise")
                 }
             }
-            .keyboardShortcut("r", modifiers: .command)
 
             if accounts.count > 1 {
                 Divider()
@@ -418,7 +505,7 @@ struct ZoneTableView: View {
             if isRefreshingAll || viewModel.isRefreshing {
                 ProgressView()
                     .controlSize(.small)
-                    .tint(FPColor.accent)
+                    .tint(FPColor.accentText)
             } else {
                 Image(systemName: "arrow.clockwise")
             }
@@ -438,24 +525,14 @@ struct ZoneTableView: View {
         showRefreshToast(toast)
     }
 
+    /// Refreshes one account's zones without making it the active account
+    /// (U-15): each account has its own zone list and token-bound service.
     private func refreshSpecific(account: StoredAccount) async {
-        if account.id == appState.activeAccount?.id {
-            if let vm = viewModel {
-                await refreshCurrent(viewModel: vm)
-            }
+        if account.id == appState.activeAccount?.id, let vm = viewModel {
+            await refreshCurrent(viewModel: vm)
             return
         }
-        // Switch, refresh, then restore original.
-        let previous = appState.activeAccount
-        appState.switchToAccount(account)
-        // Wait one tick for AppState to propagate, then refresh.
-        try? await Task.sleep(for: .milliseconds(120))
-        if let vm = viewModel {
-            await vm.refresh()
-        }
-        if let previous {
-            appState.switchToAccount(previous)
-        }
+        await appState.zoneList(forAccountID: account.id).refresh()
         showRefreshToast(String(
             format: String(localized: "mac.refresh.toast.one",
                            defaultValue: "Reloaded %@"),
@@ -468,16 +545,11 @@ struct ZoneTableView: View {
         isRefreshingAll = true
         defer { isRefreshingAll = false }
         let accounts = appState.accounts
-        let original = appState.activeAccount
-        for account in accounts {
-            appState.switchToAccount(account)
-            try? await Task.sleep(for: .milliseconds(120))
-            if let vm = viewModel {
-                await vm.refresh()
+        await withTaskGroup(of: Void.self) { group in
+            for account in accounts {
+                let model = appState.zoneList(forAccountID: account.id)
+                group.addTask { await model.refresh() }
             }
-        }
-        if let original {
-            appState.switchToAccount(original)
         }
         showRefreshToast(String(
             format: String(localized: "mac.refresh.toast.all",
@@ -568,7 +640,7 @@ private struct ZoneTableHeader: View {
                 .padding(.bottom, 2)
             HStack(alignment: .firstTextBaseline) {
                 Text("zoneList.title", bundle: .main)
-                    .font(.scaled(size: 15, weight: .semibold))
+                    .fpFont(size: 15, weight: .semibold)
                     .foregroundStyle(FPColor.text)
                 Spacer()
                 MonoTag(
@@ -580,15 +652,15 @@ private struct ZoneTableHeader: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.scaled(size: 11, weight: .medium))
+                    .fpFont(size: 11, weight: .medium)
                     .foregroundStyle(FPColor.textMutedDim)
                 TextField(
                     String(localized: "zoneList.searchHint",
-                           defaultValue: "Filter zones…"),
+                           defaultValue: "Filter zones or paste a URL…"),
                     text: $searchText
                 )
                 .textFieldStyle(.plain)
-                .font(.scaled(size: 11.5))
+                .fpFont(size: 11.5)
                 .foregroundStyle(FPColor.text)
                 .focused($searchFocused)
                 .onSubmit { searchFocused = false }
@@ -598,13 +670,13 @@ private struct ZoneTableHeader: View {
                         searchFocused = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.scaled(size: 11))
+                            .fpFont(size: 11)
                             .foregroundStyle(FPColor.textMutedDim)
                     }
                     .buttonStyle(.plain)
                 }
                 Text("⌘F")
-                    .font(.scaled(size: 10, design: .monospaced))
+                    .fpFont(size: 10, design: .monospaced)
                     .foregroundStyle(FPColor.textMutedDim)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
@@ -655,7 +727,7 @@ private struct StatusTag: View {
                 .fill(active ? FPColor.ok : FPColor.warn)
                 .frame(width: 6, height: 6)
             Text(label.capitalized)
-                .font(.scaled(size: 11, weight: .medium))
+                .fpFont(size: 11, weight: .medium)
                 .foregroundStyle(active ? FPColor.ok : FPColor.warn)
         }
         .padding(.horizontal, 7)

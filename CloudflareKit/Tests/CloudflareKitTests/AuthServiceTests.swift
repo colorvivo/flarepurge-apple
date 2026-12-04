@@ -23,6 +23,25 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertTrue(verification.isActive)
     }
 
+    func test_verify_readsExpiry() async throws {
+        let body = Data("""
+        {"success":true,"errors":[],"messages":[],
+         "result":{"id":"t","status":"active","expires_on":"2030-01-02T03:04:05Z"}}
+        """.utf8)
+        MockURLProtocol.handler = { _ in .json(body) }
+        let verification = try await makeService().verify()
+        XCTAssertEqual(verification.expiresOn, ISO8601DateFormatter().date(from: "2030-01-02T03:04:05Z"))
+        let now = ISO8601DateFormatter().date(from: "2029-12-31T03:04:05Z")!
+        XCTAssertEqual(verification.daysUntilExpiry(from: now), 2)
+    }
+
+    func test_verify_withoutExpiry_isNil() async throws {
+        MockURLProtocol.handler = { _ in try .fixture("token_verify_valid") }
+        let verification = try await makeService().verify()
+        XCTAssertNil(verification.expiresOn)
+        XCTAssertNil(verification.daysUntilExpiry())
+    }
+
     func test_listAccounts_decodesList() async throws {
         MockURLProtocol.handler = { _ in try .fixture("accounts") }
         let accounts = try await makeService().listAccounts()

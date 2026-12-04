@@ -6,6 +6,10 @@ import SwiftUI
 /// hero with accent glow, 6-row spec grid, publisher, links row,
 /// and footer with Cloudflare disclaimer.
 struct CustomAboutView: View {
+    /// Value of the "Price" line, from the linked edition
+    /// (`Edition.aboutPriceLabel()`).
+    let priceLabel: String
+
     var body: some View {
         VStack(spacing: 0) {
             // Hero
@@ -67,23 +71,26 @@ struct CustomAboutView: View {
 
             HStack(spacing: 0) {
                 Text("Flare")
+                    // Wordmark (logotype): keeps the brand orange.
                     .foregroundStyle(FPColor.accent)
                 Text("Purge")
                     .foregroundStyle(FPColor.text)
             }
-            .font(.scaled(size: 24, weight: .semibold))
+            .fpFont(size: 24, weight: .semibold)
             .tracking(-0.48)
+            // A logotype: "Flare" stays on the left in right-to-left languages.
+            .environment(\.layoutDirection, .leftToRight)
             .padding(.top, 22)
             .padding(.bottom, 4)
 
-            Text(Bundle.main.displayVersion + " · macOS 13+")
-                .font(.scaled(size: 12, design: .monospaced))
+            Text(Bundle.main.displayVersion + " · macOS 14+")
+                .fpFont(size: 12, design: .monospaced)
                 .tracking(0.48)
                 .foregroundStyle(FPColor.textMuted)
                 .textSelection(.enabled)
 
             Text("about.description", bundle: .main)
-                .font(.scaled(size: 13))
+                .fpFont(size: 13)
                 .foregroundStyle(FPColor.textDim)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
@@ -109,7 +116,7 @@ struct CustomAboutView: View {
             SpecRow(label: String(localized: "mac.about.spec.languages", defaultValue: "Languages"),
                     value: .plain(String(localized: "mac.about.spec.languages.value", defaultValue: "21 · localized from day one")))
             SpecRow(label: String(localized: "mac.about.spec.price", defaultValue: "Price"),
-                    value: .accent(String(localized: "mac.about.spec.price.value", defaultValue: "$0.00 · no IAP · no account")))
+                    value: .accent(priceLabel))
         }
     }
 
@@ -121,11 +128,11 @@ struct CustomAboutView: View {
                                  defaultValue: "Published by"),
                     prefix: nil)
             Text("Color Vivo Internet, SL")
-                .font(.scaled(size: 13, weight: .medium))
+                .fpFont(size: 13, weight: .medium)
                 .foregroundStyle(FPColor.text)
                 .padding(.top, 0)
             Text("mac.about.madeWith", bundle: .main)
-                .font(.scaled(size: 11))
+                .fpFont(size: 11)
                 .foregroundStyle(FPColor.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -149,8 +156,8 @@ struct CustomAboutView: View {
         if let u = URL(string: url) {
             Link(destination: u) {
                 Text(key)
-                    .font(.scaled(size: 12, weight: .medium))
-                    .foregroundStyle(FPColor.accent)
+                    .fpFont(size: 12, weight: .medium)
+                    .foregroundStyle(FPColor.accentText)
             }
             .buttonStyle(.plain)
         }
@@ -165,7 +172,7 @@ struct CustomAboutView: View {
             Text("mac.about.disclaimer", bundle: .main)
                 .textCase(.uppercase)
         }
-        .font(.scaled(size: 10, weight: .medium, design: .monospaced))
+        .fpFont(size: 10, weight: .medium, design: .monospaced)
         .tracking(0.8)
         .foregroundStyle(FPColor.textMutedDim)
     }
@@ -187,14 +194,14 @@ private struct SpecRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Text(label.uppercased())
-                .font(.scaled(size: 10.5, weight: .semibold, design: .monospaced))
+                .fpFont(size: 10.5, weight: .semibold, design: .monospaced)
                 .tracking(0.84)
                 .foregroundStyle(FPColor.textMutedDim)
                 .frame(width: 130, alignment: .leading)
                 .padding(.top, 2)
 
             valueView
-                .font(.scaled(size: 12.5))
+                .fpFont(size: 12.5)
                 .foregroundStyle(FPColor.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -219,13 +226,14 @@ private struct SpecRow: View {
                 Text(s)
             }
         case .accent(let s):
-            Text(s).foregroundStyle(FPColor.accent)
+            Text(s).foregroundStyle(FPColor.accentText)
         }
     }
 }
 
 #Preview {
-    CustomAboutView()
+    CustomAboutView(priceLabel: String(localized: "mac.about.spec.price.value",
+                                       defaultValue: "$0.00 · no IAP · no account"))
         .padding(32)
         .background(FPColor.bg)
 }

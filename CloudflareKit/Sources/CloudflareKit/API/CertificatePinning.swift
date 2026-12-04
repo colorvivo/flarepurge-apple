@@ -1,7 +1,9 @@
 import Foundation
 import CryptoKit
 
-public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sendable {
+/// Thread-safety: the only mutable state is `trustRejections`, guarded by
+/// `lock`; everything else is immutable.
+public final class CertificatePinningDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     public struct PinnedHosts: Sendable {
         public let hostToSPKIHashes: [String: Set<String>]
 
@@ -41,6 +43,25 @@ public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sen
 
     private let pinnedHosts: PinnedHosts
     private let enabled: Bool
+    private let lock = NSLock()
+    private var trustRejections = 0
+
+    /// Monotonic count of server-trust challenges this delegate rejected
+    /// (system trust failure or pin mismatch). `APIClient` compares it before
+    /// and after a request to tell a pinning rejection (surfaced by URLSession
+    /// as `URLError.cancelled`) from a real cancellation.
+    public var trustRejectionCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return trustRejections
+    }
+
+    func recordTrustRejection() {
+        lock.lock(); trustRejections += 1; lock.unlock()
+    }
+
+    /// Whether `enabled` pinning governs this session — exposed so the UI can
+    /// warn when the kill switch turned it off.
+    public var isPinningEnabled: Bool { enabled }
 
     public init(pinnedHosts: PinnedHosts = .cloudflareAPI, enabled: Bool = true) {
         self.pinnedHosts = pinnedHosts
@@ -74,21 +95,62 @@ public final class CertificatePinningDelegate: NSObject, URLSessionDelegate, Sen
         guard SecTrustEvaluateWithError(serverTrust, &error),
               let chain = SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate]
         else {
+            recordTrustRejection()
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
 
         let chainHashes = chain.compactMap(Self.spkiSHA256(of:))
 
-        switch verdict(host: host, chainSPKIHashes: chainHashes) {
-        case .pinnedMatch:
+        switch disposition(for: verdict(host: host, chainSPKIHashes: chainHashes)) {
+        case .useCredential:
             completionHandler(.useCredential, URLCredential(trust: serverTrust))
-        case .pinnedMismatch:
-            completionHandler(.cancelAuthenticationChallenge, nil)
-        case .notApplicable:
-            // Unreachable given the guard above; fail safe to default handling.
-            completionHandler(.performDefaultHandling, nil)
+        case let other:
+            completionHandler(other, nil)
         }
+    }
+
+    /// Maps a verdict to the challenge disposition, recording rejections so a
+    /// pin mismatch can be reported as `.certificatePinningFailed`.
+    func disposition(for verdict: PinningVerdict) -> URLSession.AuthChallengeDisposition {
+        switch verdict {
+        case .pinnedMatch:
+            return .useCredential
+        case .pinnedMismatch:
+            recordTrustRejection()
+            return .cancelAuthenticationChallenge
+        case .notApplicable:
+            // Unreachable from the challenge handler given its guard; fail
+            // safe to default handling.
+            return .performDefaultHandling
+        }
+    }
+
+    /// Refuses redirects that leave the original host (security audit
+    /// 2026-12, I-04). Pinning is keyed by host, so following a redirect to
+    /// another host would send the request — and its `Authorization` header —
+    /// somewhere pinning does not govern. Refusing returns the 3xx response
+    /// itself to the caller, which `APIClient` maps to an error.
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(Self.allowedRedirect(from: task.originalRequest?.url ?? response.url, to: request))
+    }
+
+    /// Pure redirect policy: same scheme (https) and same host only.
+    static func allowedRedirect(from originalURL: URL?, to request: URLRequest) -> URLRequest? {
+        guard let originalHost = originalURL?.host?.lowercased(),
+              let newURL = request.url,
+              newURL.scheme?.lowercased() == "https",
+              newURL.host?.lowercased() == originalHost
+        else {
+            return nil
+        }
+        return request
     }
 
     /// The pinning decision for a host, given the SPKI hashes present in its

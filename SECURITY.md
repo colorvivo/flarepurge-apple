@@ -32,19 +32,30 @@ disclosure timeline with you.
 
 The most sensitive areas of the app, and the ones we care most about, are:
 
-- **Token storage** — API tokens are kept only in the system **Keychain**, with iCloud
-  Keychain sync **disabled** (`synchronizable = false`); there is no setting to sync
-  tokens. On iPhone and iPad they use `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+- **Token storage** — API tokens are kept only in the system **Keychain**, in the
+  data protection keychain on every platform (including macOS), with
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and iCloud Keychain sync
+  **disabled** (`synchronizable = false`). There is no setting to sync tokens.
   Reports of tokens leaking to disk, logs, crash dumps, the pasteboard, backups or
   iCloud are high priority.
 - **Certificate pinning** — the app pins the SPKI SHA-256 of the intermediate CAs of
-  `api.cloudflare.com`. Reports of pin bypass or downgrade are in scope.
+  `api.cloudflare.com` and refuses redirects to other hosts. Reports of pin bypass or
+  downgrade are in scope.
 - **Remote pinning kill switch** — `flarepurge.com/status.json` can turn pinning off
-  for emergencies (a Cloudflare CA change). Ways to turn pinning off without that file
-  are in scope.
+  for emergencies (a Cloudflare CA change). The file is fetched with standard TLS
+  validation; an explicit `false` expires after 7 days unless confirmed again, a
+  missing value means pinning on, and Settings shows a warning while pinning is off.
+  Ways to turn pinning off without that file, or to keep it off longer, are in scope.
 - **Network egress** — by design the app contacts only `api.cloudflare.com`,
   `flarepurge.com/status.json` and, for favorites sync in App Store builds, Apple's
   iCloud (CloudKit private database). Any other outbound connection is a valid report.
+- **Store builds and FlarePurge Pro** — the App Store build may include the optional,
+  proprietary Pro module, which is not in this repository (here it is replaced by
+  `EditionStub`). Pro adds no other destinations: only more requests to
+  `api.cloudflare.com` (for example its GraphQL endpoint, with the same certificate
+  pinning and kill switch) and the App Store's own purchase traffic through StoreKit.
+  It never reads tokens or opens its own connections; reports showing otherwise are in
+  scope.
 
 FlarePurge has **no app lock** (no Face ID / Touch ID gate): anyone who can use your
 unlocked device can use the app. Protect the device itself.
@@ -58,7 +69,7 @@ unlocked device can use the app. Protect the device itself.
 - The only data synced to iCloud is your list of **favorite zone IDs** (with the date
   each was added), in your own CloudKit private database. Tokens, account labels and
   zone names are never synced.
-- Use a **scoped Cloudflare API token** (*Zone · Read* and *Cache Purge* only) — never your Global API
+- Use a **scoped Cloudflare API token** (*Cache Purge* only) — never your Global API
   Key. FlarePurge never asks for it.
 
 ## A note on how fixes ship

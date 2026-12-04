@@ -64,7 +64,7 @@ struct ErrorStateView: View {
                 Button(action: onRetry) {
                     Text("action.retry", bundle: .main)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.fpBrand)
             }
         }
         .padding()

@@ -165,6 +165,81 @@ final class CertificatePinningTests: XCTestCase {
         wait(for: [exp], timeout: 1)
     }
 
+    // MARK: - Rejection reporting (audit 2026-12, B-01)
+
+    func test_disposition_mismatchRejectsAndIsCounted() {
+        let delegate = makeDelegate(enabled: true)
+        XCTAssertEqual(delegate.trustRejectionCount, 0)
+        XCTAssertEqual(delegate.disposition(for: .pinnedMismatch), .cancelAuthenticationChallenge)
+        XCTAssertEqual(delegate.trustRejectionCount, 1)
+        XCTAssertEqual(delegate.disposition(for: .pinnedMatch), .useCredential)
+        XCTAssertEqual(delegate.disposition(for: .notApplicable), .performDefaultHandling)
+        XCTAssertEqual(delegate.trustRejectionCount, 1, "Only rejections are counted")
+    }
+
+    private func makePinnedMockClient(delegate: CertificatePinningDelegate) -> APIClient {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        let limiter = RateLimiter(config: .init(maxRetries: 0, baseDelay: 0.01, maxDelay: 0.01, jitterRange: 0...0))
+        return APIClient(config: .init(session: session, rateLimiter: limiter, tokenProvider: { "t" }))
+    }
+
+    func test_pinRejection_surfacesAsCertificatePinningFailed() async {
+        defer { MockURLProtocol.reset() }
+        let delegate = makeDelegate(enabled: true)
+        MockURLProtocol.handler = { _ in
+            // What URLSession does after `cancelAuthenticationChallenge`.
+            _ = delegate.disposition(for: .pinnedMismatch)
+            throw URLError(.cancelled)
+        }
+        let client = makePinnedMockClient(delegate: delegate)
+        do {
+            let _: APIResponse<TokenVerification> = try await client.get(Endpoints.verifyToken, queryItems: [])
+            XCTFail("Expected error")
+        } catch let error as CloudflareAPIError {
+            XCTAssertEqual(error, .certificatePinningFailed)
+            XCTAssertEqual(error.recoveryAction.isUpdateApp, true)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func test_cancelledWithoutRejection_staysCancelled() async {
+        defer { MockURLProtocol.reset() }
+        let delegate = makeDelegate(enabled: true)
+        MockURLProtocol.handler = { _ in throw URLError(.cancelled) }
+        let client = makePinnedMockClient(delegate: delegate)
+        do {
+            let _: APIResponse<TokenVerification> = try await client.get(Endpoints.verifyToken, queryItems: [])
+            XCTFail("Expected error")
+        } catch let error as CloudflareAPIError {
+            XCTAssertEqual(error, .cancelled)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - Redirects (audit 2026-12, I-04)
+
+    func test_redirect_sameHost_isFollowed() {
+        let original = URL(string: "https://api.cloudflare.com/client/v4/zones")!
+        let next = URLRequest(url: URL(string: "https://api.cloudflare.com/client/v4/zones?page=2")!)
+        XCTAssertEqual(CertificatePinningDelegate.allowedRedirect(from: original, to: next), next)
+    }
+
+    func test_redirect_otherHost_isRefused() {
+        let original = URL(string: "https://api.cloudflare.com/client/v4/zones")!
+        let next = URLRequest(url: URL(string: "https://evil.example.com/client/v4/zones")!)
+        XCTAssertNil(CertificatePinningDelegate.allowedRedirect(from: original, to: next))
+    }
+
+    func test_redirect_downgradeToHTTP_isRefused() {
+        let original = URL(string: "https://api.cloudflare.com/client/v4/zones")!
+        let next = URLRequest(url: URL(string: "http://api.cloudflare.com/client/v4/zones")!)
+        XCTAssertNil(CertificatePinningDelegate.allowedRedirect(from: original, to: next))
+    }
+
     // MARK: - Helpers
 
     private func makeChallenge(host: String) -> URLAuthenticationChallenge {
@@ -190,4 +265,11 @@ private final class DummySender: NSObject, URLAuthenticationChallengeSender {
     func use(_ credential: URLCredential, for challenge: URLAuthenticationChallenge) {}
     func continueWithoutCredential(for challenge: URLAuthenticationChallenge) {}
     func cancel(_ challenge: URLAuthenticationChallenge) {}
+}
+
+private extension RecoveryAction {
+    var isUpdateApp: Bool {
+        if case .updateApp = self { return true }
+        return false
+    }
 }

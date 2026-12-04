@@ -62,4 +62,25 @@ final class ZoneServiceTests: XCTestCase {
             }
         }
     }
+
+    func test_fetchAllZones_fetchesRemainingPagesInOrder() async throws {
+        let pagesSeen = CapturedValue<[Int]>()
+        pagesSeen.value = []
+        let lock = NSLock()
+        MockURLProtocol.handler = { request in
+            let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)
+            let page = Int(components?.queryItems?.first { $0.name == "page" }?.value ?? "1") ?? 1
+            lock.lock(); pagesSeen.value?.append(page); lock.unlock()
+            let body = """
+            {"success":true,"errors":[],"messages":[],
+             "result":[{"id":"z\(page)","name":"zone\(page).com","status":"active"}],
+             "result_info":{"page":\(page),"per_page":50,"total_pages":7,"count":1,"total_count":7}}
+            """
+            return .json(Data(body.utf8))
+        }
+        let zones = try await makeService().fetchAllZones(accountID: nil)
+        XCTAssertEqual(zones.map(\.id), (1...7).map { "z\($0)" })
+        XCTAssertEqual(Set(pagesSeen.value ?? []), Set(1...7))
+        XCTAssertEqual(pagesSeen.value?.count, 7)
+    }
 }

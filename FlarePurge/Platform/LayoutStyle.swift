@@ -13,7 +13,7 @@ enum LayoutStyle {
 struct LayoutStyleKey: EnvironmentKey {
     static let defaultValue: LayoutStyle = {
         #if os(macOS)
-        return .desktop
+        return DemoMode.forcedLayout ?? .desktop
         #else
         return .compact
         #endif
@@ -38,7 +38,7 @@ struct AdaptiveLayoutModifier: ViewModifier {
 
     private var resolved: LayoutStyle {
         #if os(macOS)
-        return .desktop
+        return DemoMode.forcedLayout ?? .desktop
         #else
         return hSize == .regular ? .regular : .compact
         #endif

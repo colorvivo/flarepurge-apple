@@ -5,16 +5,27 @@ struct ZoneListView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.layoutStyle) private var layoutStyle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var viewModel: ZoneListViewModel?
+    @Environment(\.undoManager) private var undoManager
     @State private var quickPurgeTarget: Zone?
     @State private var pendingPurgeZone: Zone?
     @State private var pendingAccountPurge: AccountPurgeTarget?
-    @State private var bulkRunning = false
-    @State private var bulkMessage: String?
+    @State private var feedback: PurgeFeedback?
+    /// A URL from the search to purge in its zone (R1).
+    @State private var urlPurge: URLPurgeRequest?
+    /// The account whose rejected token is being replaced.
+    @State private var tokenToReplace: StoredAccount?
+    #if os(iOS)
+    @State private var showAccountSwitcher = false
+    @State private var showAddAccount = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
 
     @Binding private var externalSelection: Zone?
     private let usesExternalSelection: Bool
 
+    /// The zone list lives in AppState, one per account, so every screen
+    /// (tab bar bulk menu, Mac commands, menu bar extra) shares it and it
+    /// survives tab and account switches (UX audit 2026-12, U-17 / P-1).
     init(selectedZone: Binding<Zone?>? = nil) {
         if let binding = selectedZone {
             self._externalSelection = binding
@@ -27,25 +38,20 @@ struct ZoneListView: View {
 
     var body: some View {
         Group {
-            if let viewModel {
+            if let viewModel = appState.activeZoneList {
                 content(viewModel: viewModel)
-                    // Reload whenever the active API account changes. Without the `id:`
-                    // parameter the UI kept showing the previous account's zones after a
-                    // switch — dangerous in a destructive app where the user could purge
-                    // the wrong zone.
+                    // Follow the active API account: each account has its own
+                    // model, so a switch never shows the previous account's
+                    // zones (dangerous in a destructive app).
                     .task(id: appState.activeAccount?.id) {
                         externalSelection = nil
-                        await viewModel.load()
+                        await viewModel.loadIfNeeded()
                     }
             } else {
                 ProgressView()
             }
         }
-        .onAppear {
-            if viewModel == nil {
-                viewModel = ZoneListViewModel(appState: appState)
-            }
-        }
+        .purgeWaitInset(.screen)
     }
 
     @ViewBuilder
@@ -57,23 +63,48 @@ struct ZoneListView: View {
             #if os(macOS)
             // iPad/Mac compact: preserve legacy trailing FAB. iOS compact uses
             // the floating bulk menu inside the tab bar instead — no FAB here.
-            if layoutStyle == .compact, !viewModel.favorites.isEmpty {
-                FavoritesFAB(count: viewModel.favorites.count, isRunning: bulkRunning) {
-                    Task { await purgeAllFavorites(viewModel: viewModel) }
+            if layoutStyle == .compact, !viewModel.allFavorites.isEmpty {
+                // Same confirmation as every other "purge all favorites" entry
+                // point: the sheet lists every favorite (not only the ones
+                // matching the search), Esc cancels and only ⌘⌫ purges, never
+                // Return. It used to purge on the click.
+                FavoritesFAB(count: viewModel.allFavorites.count) {
+                    pendingAccountPurge = .allFavorites(viewModel.allFavorites)
+                    Haptic.warning.play()
                 }
                 .padding(.trailing, 20)
                 .padding(.bottom, 24)
-                .transition(.scale.combined(with: .opacity))
+                .transition(FPTransition.scaleOrFade(reduceMotion: reduceMotion))
             }
             #endif
-            if let bulkMessage {
-                BulkToast(message: bulkMessage)
-                    .padding(.bottom, 170)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            if let feedback {
+                PurgeResultBanner(feedback: feedback) { self.feedback = nil }
+                    .padding(.bottom, 16)
+                    .transition(FPTransition.moveOrFade(edge: .bottom, reduceMotion: reduceMotion))
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: viewModel.favorites.count)
-        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: bulkMessage)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: feedback)
+        .sheet(item: $urlPurge) { request in
+            SelectivePurgeView(zone: request.zone, initialText: request.url) { outcome in
+                urlPurge = nil
+                if let result = PurgeFeedback.selective(outcome, zone: request.zone) {
+                    showResult(result)
+                    Announcer.announce(result.message)
+                }
+            }
+            .environment(appState)
+            .presentationDetents([.large])
+            .countsAsPurgeSheet()
+        }
+        // One sheet for every bulk purge of this screen (toolbar account menu,
+        // iPhone flame menu, Mac compact button), whatever list is showing.
+        .sheet(item: $pendingAccountPurge) { target in
+            AccountPurgeSheet(target: target) {
+                pendingAccountPurge = nil
+            }
+            .environment(appState)
+        }
         .alert(
             confirmTitle,
             isPresented: Binding(
@@ -115,7 +146,7 @@ struct ZoneListView: View {
             EmptyStateView(
                 systemImage: "globe",
                 title: "empty.zones.title",
-                subtitle: "empty.zones.subtitle"
+                subtitle: "empty.zones.subtitle.activeOnly"
             )
         case .error(let message):
             errorView(message: message, viewModel: viewModel)
@@ -140,6 +171,12 @@ struct ZoneListView: View {
     @ViewBuilder
     private func legacyLoadedList(viewModel: ZoneListViewModel, searchBinding: Binding<String>) -> some View {
         List {
+            if viewModel.urlMatch != nil {
+                Section {
+                    urlMatchCard(viewModel: viewModel)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
+            }
             if !viewModel.favorites.isEmpty {
                 Section {
                     ForEach(viewModel.favorites) { zone in
@@ -147,6 +184,7 @@ struct ZoneListView: View {
                     }
                 } header: {
                     Text("zoneList.favorites", bundle: .main)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             ForEach(viewModel.nonFavoriteGroups) { group in
@@ -157,32 +195,23 @@ struct ZoneListView: View {
         .refreshable { await viewModel.refresh() }
         .navigationTitle(Text("zoneList.title", bundle: .main))
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let label = viewModel.lastRefreshLabel {
-                HStack(spacing: 4) {
-                    Image(systemName: viewModel.isFromCache ? "clock.badge" : "clock")
-                        .font(.scaled(size: 10))
-                    Text(label)
-                        .font(.scaled(size: 11))
+            if viewModel.lastRefreshAt != nil || appState.activeTokenDaysLeft() != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    TokenExpiryBanner()
+                    if viewModel.lastRefreshAt != nil {
+                        RefreshStamp(viewModel: viewModel)
+                    }
                 }
-                .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 4)
                 .background(.bar)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text(label))
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 accountPurgeMenu(viewModel: viewModel)
             }
-        }
-        .sheet(item: $pendingAccountPurge) { target in
-            AccountPurgeSheet(target: target) {
-                pendingAccountPurge = nil
-            }
-            .environment(appState)
         }
         .navigationDestination(for: Zone.self) { zone in
             ZoneDetailView(zone: zone)
@@ -201,42 +230,70 @@ struct ZoneListView: View {
             // until scrolled near, so first layout cost stays flat as the zone
             // count grows. The Mac/iPad path already uses a native (lazy) List.
             LazyVStack(alignment: .leading, spacing: 12) {
-                // Header: big title + mono right-aligned count.
-                HStack(alignment: .firstTextBaseline) {
+                // Header: big title, then the bulk-purge flame and the
+                // account pill (they lived in the old custom tab bar).
+                // Stacks vertically at accessibility sizes (A-2).
+                let headerLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+                headerLayout {
                     Text("zoneList.title", bundle: .main)
-                        .font(.scaled(size: 28, weight: .heavy))
+                        .fpFont(size: 28, weight: .heavy)
                         .tracking(-0.8)
                         .foregroundStyle(.primary)
-                    Spacer()
-                    Text("\(viewModel.allZones.count) \(String(localized: "ios.zones.count.unit", defaultValue: "zones"))")
-                        .font(.scaled(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .padding(.trailing, 2)
+                        .accessibilityAddTraits(.isHeader)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    HStack(spacing: 10) {
+                        bulkPurgeMenu(viewModel: viewModel)
+                        AccountMenu(
+                            onAddAccount: { showAddAccount = true },
+                            onOpenSwitcher: { showAccountSwitcher = true }
+                        )
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
 
-                if let label = viewModel.lastRefreshLabel {
-                    HStack(spacing: 4) {
-                        Image(systemName: viewModel.isFromCache ? "clock.badge" : "clock")
-                            .font(.scaled(size: 10))
-                        Text(label)
-                            .font(.scaled(size: 11))
+                let metaLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                metaLayout {
+                    Text("\(viewModel.allZones.count) \(String(localized: "ios.zones.count.unit", defaultValue: "zones"))")
+                        .fpFont(size: 11, design: dynamicTypeSize.isAccessibilitySize ? .default : .monospaced)
+                        .foregroundStyle(.secondary)
+                    if viewModel.lastRefreshAt != nil {
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                        RefreshStamp(viewModel: viewModel)
                     }
-                    .foregroundStyle(.tertiary)
-                    .padding(.horizontal, 16)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Text(label))
+                    if appState.networkStatus == .offline {
+                        Label {
+                            Text("network.offline", bundle: .main)
+                        } icon: {
+                            Image(systemName: "wifi.slash")
+                        }
+                        .fpFont(size: 11, weight: .semibold)
+                        .foregroundStyle(FPColor.err)
+                    }
                 }
+                .padding(.horizontal, 16)
+
+                TokenExpiryBanner()
+                    .padding(.horizontal, 16)
 
                 // Inline search bar (always visible).
                 IOSSearchBar(text: searchBinding, placeholder: "zoneList.searchPlaceholder")
+                    .padding(.horizontal, 16)
+
+                urlMatchCard(viewModel: viewModel)
                     .padding(.horizontal, 16)
 
                 // Favorites section
                 if !viewModel.favorites.isEmpty {
                     IOSOverline(text: String(localized: "zoneList.favorites",
                                              defaultValue: "Favorites"))
+                        .accessibilityAddTraits(.isHeader)
                         .padding(.horizontal, 20)
                         .padding(.top, 10)
 
@@ -260,26 +317,77 @@ struct ZoneListView: View {
                     iosAccountGroup(group: group, viewModel: viewModel)
                 }
 
-                // Bottom spacer for the floating tab bar + CTA overlap.
-                Color.clear.frame(height: 160)
+                Color.clear.frame(height: 24)
             }
         }
         .refreshable { await viewModel.refresh() }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .background(Color(.systemBackground))
-        .tint(FPColor.accent)
+        .tint(FPColor.accentText)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(item: $pendingAccountPurge) { target in
-            AccountPurgeSheet(target: target) {
-                pendingAccountPurge = nil
-            }
-            .environment(appState)
+        .sheet(isPresented: $showAddAccount) {
+            AddAccountSheet(isPresented: $showAddAccount)
+        }
+        .sheet(isPresented: $showAccountSwitcher) {
+            AccountSwitcherSheet(onAddAccount: { showAddAccount = true })
         }
         .navigationDestination(for: Zone.self) { zone in
             ZoneDetailView(zone: zone)
         }
+    }
+
+    /// Bulk purge: all favorites, or every zone of one Cloudflare account.
+    private func bulkPurgeMenu(viewModel: ZoneListViewModel) -> some View {
+        Menu {
+            let targets = viewModel.accountPurgeTargets
+            let favs = viewModel.allFavorites
+            if !favs.isEmpty {
+                Button(role: .destructive) {
+                    pendingAccountPurge = .allFavorites(favs)
+                    Haptic.warning.play()
+                } label: {
+                    Label {
+                        Text(String(format: String(localized: "mac.bulk.favorites",
+                                                   defaultValue: "Purge all favorites (%lld)"),
+                                    favs.count))
+                    } icon: {
+                        Image(systemName: "star.fill")
+                    }
+                }
+            }
+            if !targets.isEmpty {
+                Section {
+                    ForEach(targets) { target in
+                        Button(role: .destructive) {
+                            pendingAccountPurge = target
+                            Haptic.warning.play()
+                        } label: {
+                            Label {
+                                Text(verbatim: "\(target.name) (\(target.zones.count))")
+                            } icon: {
+                                Image(systemName: "flame.fill")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("mac.bulk.byAccount", bundle: .main)
+                }
+            }
+        } label: {
+            Image(systemName: "flame.fill")
+                .fpFont(size: 17, weight: .bold)
+                .foregroundStyle(FPColor.onAccent)
+                .padding(10)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(FPColor.iOS.accent, in: Circle())
+        }
+        .menuOrder(.fixed)
+        .disabled(viewModel.allZones.isEmpty)
+        .accessibilityLabel(Text("ios.bulk.a11y", bundle: .main))
+        .accessibilityInputLabels([Text("ios.bulk.a11y", bundle: .main),
+                                   Text("mac.bulk.favoritesTarget", bundle: .main)])
     }
 
     @ViewBuilder
@@ -301,18 +409,32 @@ struct ZoneListView: View {
                         IOSOverline(text: title)
                         Spacer()
                         Text("\(group.zones.count)")
-                            .font(.scaled(size: 11, design: .monospaced))
+                            .fpFont(size: 11, design: .monospaced)
                             .foregroundStyle(.secondary)
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.scaled(size: 10, weight: .bold))
+                            .fpFont(size: 10, weight: .bold)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // One element: "colorvivo, 12 zones, header, expanded" (A-6).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(String(
+                    format: String(localized: "a11y.group.value",
+                                   defaultValue: "%1$lld zones, %2$@"),
+                    group.zones.count,
+                    isExpanded
+                        ? String(localized: "a11y.expanded", defaultValue: "expanded")
+                        : String(localized: "a11y.collapsed", defaultValue: "collapsed")
+                )))
+                .accessibilityAddTraits(.isHeader)
             } else {
                 IOSOverline(text: title)
+                    .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 20)
             }
 
@@ -344,30 +466,37 @@ struct ZoneListView: View {
     ) -> some View {
         NavigationLink(value: zone) {
             HStack(spacing: 12) {
-                IOSGlobeIcon(size: 38, color: zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
+                // At accessibility sizes the globe goes: the domain needs the width.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    IOSGlobeIcon(size: 38, color: zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(zone.name)
-                        .font(.scaled(size: 16, weight: .bold))
+                        .fpFont(size: 16, weight: .bold)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    HStack(spacing: 6) {
+                        .criticalText()
+                    let metaLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                        : AnyLayout(HStackLayout(spacing: 6))
+                    metaLayout {
                         Text(ZoneStatusLabel.localized(zone.status))
-                            .font(.scaled(size: 12, weight: .semibold))
+                            .fpFont(size: 12, weight: .semibold)
                             .foregroundStyle(zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
+                        DevelopmentModeBadge(zone: zone)
                         if viewModel.hasMultipleAccounts, let account = zone.accountName {
-                            Text("·").foregroundStyle(.tertiary)
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                            }
                             Text(account)
-                                .font(.scaled(size: 12))
+                                .fpFont(size: 12)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                                .axLineLimit()
                         }
                     }
                 }
                 Spacer(minLength: 6)
                 Button {
-                    viewModel.toggleFavorite(zone)
+                    viewModel.toggleFavorite(zone, undoManager: undoManager)
                     Haptic.lightSelection.play()
                 } label: {
                     IOSStarIcon(filled: isFavorite, size: 22)
@@ -396,9 +525,24 @@ struct ZoneListView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // One VoiceOver element per row (A-7): the star used to be a button
+        // nested inside the link. Its action, the reorder and the long-press
+        // actions are exposed as accessibility actions instead.
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(isFavorite ? Text("favorites.a11y.value", bundle: .main) : Text(verbatim: ""))
+        .accessibilityAction(named: Text(isFavorite ? "zoneRow.a11y.removeFavorite" : "zoneRow.a11y.addFavorite", bundle: .main)) {
+            viewModel.toggleFavorite(zone, undoManager: undoManager)
+        }
+        .modifier(FavoriteMoveAccessibilityActions(zone: zone, viewModel: viewModel, isFavorite: isFavorite))
+        .accessibilityAction(named: Text("zoneDetail.purgeEverything.cta", bundle: .main)) {
+            pendingPurgeZone = zone
+        }
+        .accessibilityAction(named: Text("ios.zone.copyId", bundle: .main)) {
+            UIPasteboard.general.string = zone.id
+        }
         .contextMenu {
             Button {
-                viewModel.toggleFavorite(zone)
+                viewModel.toggleFavorite(zone, undoManager: undoManager)
             } label: {
                 Label(
                     isFavorite
@@ -409,6 +553,7 @@ struct ZoneListView: View {
                     systemImage: isFavorite ? "star.slash" : "star"
                 )
             }
+            FavoriteMoveMenuItems(zone: zone, viewModel: viewModel, isFavorite: isFavorite)
             Button(role: .destructive) {
                 pendingPurgeZone = zone
                 Haptic.warning.play()
@@ -482,7 +627,7 @@ struct ZoneListView: View {
                         zone: zone,
                         showsAccountName: viewModel.hasMultipleAccounts,
                         isFavorite: isFavorite,
-                        onToggleFavorite: { viewModel.toggleFavorite(zone) }
+                        onToggleFavorite: { viewModel.toggleFavorite(zone, undoManager: undoManager) }
                     )
                     .padding(.vertical, 2)
                     .background(
@@ -499,14 +644,27 @@ struct ZoneListView: View {
                         zone: zone,
                         showsAccountName: viewModel.hasMultipleAccounts,
                         isFavorite: isFavorite,
-                        onToggleFavorite: { viewModel.toggleFavorite(zone) }
+                        onToggleFavorite: { viewModel.toggleFavorite(zone, undoManager: undoManager) }
                     )
                 }
             }
         }
+        .modifier(FavoriteMoveAccessibilityActions(zone: zone, viewModel: viewModel, isFavorite: isFavorite))
+        .contextMenu {
+            Button {
+                viewModel.toggleFavorite(zone, undoManager: undoManager)
+            } label: {
+                Label {
+                    Text(isFavorite ? "zoneRow.a11y.removeFavorite" : "zoneRow.a11y.addFavorite", bundle: .main)
+                } icon: {
+                    Image(systemName: isFavorite ? "star.slash" : "star")
+                }
+            }
+            FavoriteMoveMenuItems(zone: zone, viewModel: viewModel, isFavorite: isFavorite)
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button {
-                viewModel.toggleFavorite(zone)
+                viewModel.toggleFavorite(zone, undoManager: undoManager)
             } label: {
                 Label {
                     Text(
@@ -585,76 +743,94 @@ struct ZoneListView: View {
             Text(message)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Button {
-                Task { await viewModel.refresh() }
-            } label: {
-                Text("action.retry", bundle: .main)
+            if let account = rejectedTokenAccount(viewModel: viewModel) {
+                // Retrying cannot fix a token Cloudflare rejects.
+                Button {
+                    tokenToReplace = account
+                } label: {
+                    Text("zoneList.replaceToken", bundle: .main)
+                }
+                .buttonStyle(.fpBrand)
+            } else {
+                Button {
+                    Task { await viewModel.refresh() }
+                } label: {
+                    Text("action.retry", bundle: .main)
+                }
+                .buttonStyle(.fpBrand)
             }
-            .buttonStyle(.borderedProminent)
         }
         .padding()
+        .sheet(item: $tokenToReplace) { account in
+            ReplaceTokenSheet(account: account) {
+                Task { await viewModel.refresh() }
+            }
+        }
     }
 
-    /// Surfaces a transient result both visually (the toast) and audibly to
-    /// VoiceOver, which otherwise gets no spoken feedback that a purge finished.
-    private func showResult(_ message: String) {
-        bulkMessage = message
-        AccessibilityNotification.Announcement(message).post()
+    private func rejectedTokenAccount(viewModel: ZoneListViewModel) -> StoredAccount? {
+        guard viewModel.tokenRejected, !appState.isDemoMode else { return nil }
+        let id = viewModel.accountID ?? appState.activeAccount?.id
+        return appState.accounts.first { $0.id == id }
+    }
+
+    /// Surfaces a result both visually (the banner, until dismissed) and
+    /// audibly to VoiceOver, which otherwise gets no spoken feedback.
+    private func showResult(_ result: PurgeFeedback) {
+        feedback = result
+        Announcer.announce(result.message)
+    }
+
+    /// The zone of a URL pasted in the search (R1), with open and purge.
+    @ViewBuilder
+    private func urlMatchCard(viewModel: ZoneListViewModel) -> some View {
+        if let match = viewModel.urlMatch {
+            let url = viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            ZoneURLMatchCard(
+                match: match,
+                url: url,
+                onOpen: usesExternalSelection ? { externalSelection = $0 } : nil,
+                onPurgeURL: { zone in urlPurge = URLPurgeRequest(zone: zone, url: url) },
+                onSwitchAccount: { id in appState.switchToAccount(id: id, search: url) }
+            )
+        }
     }
 
     private func purgeSingle(zone: Zone) async {
         Haptic.mediumImpact.play()
+        feedback = nil
         do {
             _ = try await appState.cacheService.purgeEverything(zoneID: zone.id)
             Haptic.success.play()
-            showResult(String(localized: "purge.toast.single", defaultValue: "Purged \(zone.name)"))
-            try? await Task.sleep(for: .seconds(3))
-            bulkMessage = nil
+            showResult(PurgeFeedback(
+                kind: .success,
+                message: String(localized: "purge.toast.single", defaultValue: "Purged \(zone.name)")
+            ))
+        } catch CloudflareAPIError.cancelled {
+            // Stopped while waiting out the rate limit: the user's choice, not an error.
+            Announcer.announce(String(localized: "purge.stopped", defaultValue: "Stopped. Nothing was purged."))
         } catch {
             Haptic.error.play()
-            showResult(error.localizedDescription)
-            try? await Task.sleep(for: .seconds(4))
-            bulkMessage = nil
+            let reason = ErrorDisplay.userMessage(for: error, operation: "zoneList.purgeSingle")
+            showResult(PurgeFeedback(
+                kind: .failure,
+                message: String(localized: "purge.toast.singleFailed",
+                                defaultValue: "Couldn't purge \(zone.name): \(reason)")
+            ))
         }
-    }
-
-    private func purgeAllFavorites(viewModel: ZoneListViewModel) async {
-        guard !bulkRunning else { return }
-        bulkRunning = true
-        defer { bulkRunning = false }
-        Haptic.mediumImpact.play()
-        // Use the shared coordinator so concurrency stays capped at 8 (avoids
-        // blowing through Cloudflare's 1200 req / 5 min rate limit when the user
-        // has many favorites) and failures surface per-zone.
-        let coordinator = BulkPurgeCoordinator(appState: appState)
-        coordinator.prepare(zones: viewModel.favorites)
-        await coordinator.run()
-        Haptic.success.play()
-        showResult(String(
-            localized: "purge.toast.bulk",
-            defaultValue: "\(coordinator.successCount) purged · \(coordinator.failureCount) failed"
-        ))
-        try? await Task.sleep(for: .seconds(3))
-        bulkMessage = nil
     }
 }
 
+/// Opens the "purge all favorites" confirmation; never purges by itself.
 private struct FavoritesFAB: View {
     let count: Int
-    let isRunning: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
-                } else {
-                    Image(systemName: "flame.fill")
-                        .font(.subheadline)
-                }
+                Image(systemName: "flame.fill")
+                    .font(.subheadline)
                 Text(
                     String(
                         localized: "purge.favorites.cta",
@@ -663,31 +839,98 @@ private struct FavoritesFAB: View {
                 )
                 .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(FPColor.onAccent)
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
-            .background(Color.accentColor, in: Capsule())
+            .background(FPColor.accent, in: Capsule())
             .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 6)
         }
         .buttonStyle(.plain)
-        .disabled(isRunning)
+        .accessibilityIdentifier("favoritesFAB")
     }
 }
 
-private struct BulkToast: View {
-    let message: String
+/// "Updated just now" under the title. Ticks once a minute on its own (U-12).
+struct RefreshStamp: View {
+    let viewModel: ZoneListViewModel
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-            Text(message)
-                .font(.footnote.weight(.medium))
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            if let label = viewModel.lastRefreshLabel(now: context.date) {
+                HStack(spacing: 4) {
+                    Image(systemName: viewModel.isFromCache ? "clock.badge" : "clock")
+                        .fpFont(size: 10)
+                        .accessibilityHidden(true)
+                    Text(label)
+                        .fpFont(size: 11)
+                }
+                // .secondary, not .tertiary: 1.7:1 was unreadable (A-8).
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.15), radius: 10, x: 0, y: 4)
-        .frame(maxWidth: .infinity)
+    }
+}
+
+/// "Move up" / "Move down" for a favorite, in context menus. Nothing for
+/// zones that aren't favorites. The order drives the favorites section and,
+/// later, the ⌘1–9 shortcuts on Mac.
+struct FavoriteMoveMenuItems: View {
+    let zone: Zone
+    let viewModel: ZoneListViewModel
+    let isFavorite: Bool
+
+    var body: some View {
+        if isFavorite {
+            if viewModel.canMoveFavorite(zone, by: -1) {
+                Button {
+                    viewModel.moveFavorite(zone, by: -1)
+                } label: {
+                    Label {
+                        Text("favorites.moveUp", bundle: .main)
+                    } icon: {
+                        Image(systemName: "arrow.up")
+                    }
+                }
+            }
+            if viewModel.canMoveFavorite(zone, by: 1) {
+                Button {
+                    viewModel.moveFavorite(zone, by: 1)
+                } label: {
+                    Label {
+                        Text("favorites.moveDown", bundle: .main)
+                    } icon: {
+                        Image(systemName: "arrow.down")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The same moves as VoiceOver actions on the row.
+struct FavoriteMoveAccessibilityActions: ViewModifier {
+    let zone: Zone
+    let viewModel: ZoneListViewModel
+    let isFavorite: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityActions {
+                if isFavorite && viewModel.canMoveFavorite(zone, by: -1) {
+                    Button {
+                        viewModel.moveFavorite(zone, by: -1)
+                    } label: {
+                        Text("favorites.moveUp", bundle: .main)
+                    }
+                }
+                if isFavorite && viewModel.canMoveFavorite(zone, by: 1) {
+                    Button {
+                        viewModel.moveFavorite(zone, by: 1)
+                    } label: {
+                        Text("favorites.moveDown", bundle: .main)
+                    }
+                }
+            }
     }
 }

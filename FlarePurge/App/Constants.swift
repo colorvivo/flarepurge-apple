@@ -20,15 +20,13 @@ enum Constants {
         static let keychainAccessGroup: String? = nil
     }
 
-    enum DeepLinks {
-        static let scheme = "flarepurge"
-        static func purgeURL(zoneID: String) -> URL {
-            URL(string: "\(scheme)://purge/\(zoneID)")!
-        }
-    }
-
     enum ExternalLinks {
-        static let cloudflareTokenTemplate = URL(string: "https://dash.cloudflare.com/profile/api-tokens")!
+        /// Cloudflare's user-token template with the two permissions the app
+        /// needs (Zone Read and Cache Purge) on all zones, pre-selected. Only
+        /// pre-fills the form; the user still creates the token there.
+        /// https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/
+        /// (`/user/tokens/verify` and `/accounts` need no permission.)
+        static let cloudflareTokenTemplate = URL(string: "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22cache%22%2C%22type%22%3A%22purge%22%7D%5D&accountId=%2A&zoneId=all&name=FlarePurge")!
     }
 
     enum Storage {

@@ -5,20 +5,24 @@ import SwiftUI
 /// Reminds the user of the privacy posture: direct-to-Cloudflare, device-local token.
 /// Account name intentionally omitted — each zone detail already shows it in the header.
 struct MacStatusBar: View {
+    @Environment(AppState.self) private var appState
+
     var body: some View {
+        let offline = appState.networkStatus == .offline
         HStack(alignment: .center, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(FPColor.ok)
+                    .fill(offline ? FPColor.err : FPColor.ok)
                     .frame(width: 5, height: 5)
-                Text("mac.status.connected", bundle: .main)
-                    .foregroundStyle(FPColor.textMuted)
+                    .accessibilityHidden(true)
+                Text(offline ? "mac.status.offline" : "mac.status.connected", bundle: .main)
+                    .foregroundStyle(offline ? FPColor.err : FPColor.textMuted)
             }
             Spacer(minLength: 16)
             Text("mac.status.keychain", bundle: .main)
                 .foregroundStyle(FPColor.textMuted)
         }
-        .font(.scaled(size: 11, design: .monospaced))
+        .fpFont(size: 11, design: .monospaced)
         .tracking(0.44)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 28)
@@ -37,6 +41,7 @@ struct MacStatusBar: View {
     VStack(spacing: 0) {
         Color.black.frame(height: 200)
         MacStatusBar()
+            .environment(AppState(demoMode: true))
     }
     .frame(width: 600, height: 240)
 }

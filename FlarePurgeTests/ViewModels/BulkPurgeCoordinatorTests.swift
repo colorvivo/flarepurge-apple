@@ -17,6 +17,30 @@ final class BulkPurgeCoordinatorTests: XCTestCase {
         }
     }
 
+    func test_retry_purgesOnlyTheFailedZones() async {
+        let cacheService = MockCacheService()
+        let attempts = AttemptLog()
+        cacheService.purgeEverythingHandler = { zoneID in
+            let n = attempts.record(zoneID)
+            if zoneID == "zone_2" && n == 1 { throw CloudflareAPIError.timeout }
+            return CachePurgeResult(id: "purge_\(zoneID)")
+        }
+        let coordinator = BulkPurgeCoordinator(cacheService: cacheService, maxConcurrent: 2)
+        coordinator.prepare(zones: makeZones(count: 4))
+        XCTAssertEqual(coordinator.pendingCount, 4)
+
+        await coordinator.run()
+        XCTAssertEqual(coordinator.successCount, 3)
+        XCTAssertEqual(coordinator.failureCount, 1)
+
+        coordinator.prepareRetry()
+        XCTAssertEqual(coordinator.pendingCount, 1)
+        await coordinator.run()
+        XCTAssertEqual(coordinator.successCount, 4)
+        XCTAssertEqual(coordinator.failureCount, 0)
+        XCTAssertEqual(attempts.total, 5, "Only the failed zone is purged again")
+    }
+
     func test_run_allZonesSucceed_marksAllSucceeded() async {
         let cacheService = MockCacheService()
         cacheService.purgeEverythingHandler = { zoneID in
@@ -83,5 +107,21 @@ private actor InFlightCounter {
     }
     func exit() {
         current -= 1
+    }
+}
+
+private final class AttemptLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+
+    func record(_ id: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        counts[id, default: 0] += 1
+        return counts[id]!
+    }
+
+    var total: Int {
+        lock.lock(); defer { lock.unlock() }
+        return counts.values.reduce(0, +)
     }
 }

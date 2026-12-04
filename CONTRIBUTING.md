@@ -49,7 +49,21 @@ cd CloudflareKit && swift test    # the package builds cross-platform
 ```
 
 The `.xcodeproj` is **generated** from `project.yml` — never edit it by hand, and don't
-commit it. Change `project.yml` and re-run `xcodegen generate`.
+commit it. `project.yml` is a small entry point: shared settings, targets and packages
+live in `project.base.yml`, so that is the file to change in almost every case. Then
+re-run `xcodegen generate`.
+
+## The edition seam (`EditionKit` / `EditionStub`)
+
+The app imports a module called `Edition` and only talks to it through the
+`EditionKit` protocols. This repository links `EditionStub`, the free edition; the store
+builds link an optional proprietary module with the same name (see "FlarePurge Pro" in
+the README). Changes to `EditionKit` are welcome only if:
+
+- `EditionStub` still compiles and still adds nothing (free, no contributions);
+- they describe **extension points** (a place in the UI, a permission, a piece of state),
+  never a specific paid feature;
+- they add no store SDKs, product identifiers or prices.
 
 ## Coding conventions
 
@@ -93,4 +107,6 @@ Found a security issue? Please **do not** open a public issue — see
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-[MIT License](LICENSE).
+[MIT License](LICENSE) (*inbound = outbound*). Accepted contributions are published here
+and may also ship in the store builds of FlarePurge, including the editions that offer
+FlarePurge Pro.

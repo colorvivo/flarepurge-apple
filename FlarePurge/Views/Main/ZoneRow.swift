@@ -26,7 +26,7 @@ struct ZoneRow: View {
                     .fill(statusColor.opacity(0.15))
                     .frame(width: 30, height: 30)
                 Image(systemName: "globe")
-                    .font(.scaled(size: 13, weight: .semibold))
+                    .fpFont(size: 13, weight: .semibold)
                     .foregroundStyle(statusColor)
             }
             .accessibilityHidden(true)
@@ -41,6 +41,7 @@ struct ZoneRow: View {
                     Text(ZoneStatusLabel.localized(zone.status))
                         .font(.caption)
                         .foregroundStyle(statusColor)
+                    DevelopmentModeBadge(zone: zone)
                     if showsAccountName, let accountName = zone.accountName {
                         Text("·")
                             .foregroundStyle(.tertiary)
@@ -57,13 +58,13 @@ struct ZoneRow: View {
 
             Button(action: onToggleFavorite) {
                 Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.scaled(size: 15, weight: .semibold))
-                    .foregroundStyle(isFavorite ? FPColor.accent : Color.secondary)
+                    .fpFont(size: 15, weight: .semibold)
+                    .foregroundStyle(isFavorite ? FPColor.accentText : Color.secondary)
                     .symbolEffect(.bounce, value: isFavorite)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fpFocusRing)
             .accessibilityLabel(
                 isFavorite
                     ? Text("zoneRow.a11y.removeFavorite", bundle: .main)
@@ -72,14 +73,26 @@ struct ZoneRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            Text(
-                String(
-                    localized: "a11y.zoneRow",
-                    defaultValue: "\(zone.name), status \(zone.status)"
-                )
-            )
+        .accessibilityLabel(Text(accessibilityText))
+        // The combined element swallows the star button: say whether the
+        // zone is a favorite and offer the toggle as an action.
+        .accessibilityValue(isFavorite ? Text("favorites.a11y.value", bundle: .main) : Text(verbatim: ""))
+        .accessibilityAction(named: isFavorite
+            ? Text("zoneRow.a11y.removeFavorite", bundle: .main)
+            : Text("zoneRow.a11y.addFavorite", bundle: .main)) {
+            onToggleFavorite()
+        }
+    }
+
+    /// The row's label replaces the children's, so it carries the
+    /// Development Mode badge too.
+    private var accessibilityText: String {
+        let base = String(
+            localized: "a11y.zoneRow",
+            defaultValue: "\(zone.name), status \(ZoneStatusLabel.localized(zone.status))"
         )
+        guard let seconds = zone.developmentModeRemaining() else { return base }
+        return base + ". " + DevelopmentModeText.accessibilityLabel(remaining: seconds)
     }
 
     private var statusColor: Color {

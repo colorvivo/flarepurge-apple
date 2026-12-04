@@ -10,6 +10,22 @@ struct AccountPurgeTarget: Identifiable, Hashable {
     let zones: [Zone]
 }
 
+extension AccountPurgeTarget {
+    static let favoritesID = "__favorites__"
+
+    /// "Purge all favorites", the same target from every entry point (Mac
+    /// toolbar menu, iPhone flame menu, Mac compact button). Pass every
+    /// favorite (`ZoneListViewModel.allFavorites`), not only the ones the
+    /// search shows: the item says "all".
+    static func allFavorites(_ zones: [Zone]) -> AccountPurgeTarget {
+        AccountPurgeTarget(
+            id: favoritesID,
+            name: String(localized: "mac.bulk.favoritesTarget", defaultValue: "All favorites"),
+            zones: zones
+        )
+    }
+}
+
 /// Modal sheet that confirms a "purge every zone in this Cloudflare
 /// account" action and then drives a BulkPurgeCoordinator to execute
 /// it. Reuses the same concurrency-capped coordinator as the favorites
@@ -21,6 +37,7 @@ struct AccountPurgeSheet: View {
     @Environment(AppState.self) private var appState
     @State private var coordinator: BulkPurgeCoordinator?
     @State private var started = false
+    @State private var runTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -37,23 +54,31 @@ struct AccountPurgeSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        onClose()
-                    } label: {
-                        Text(
-                            coordinator?.isRunning == true
-                                ? "action.cancel"
-                                : (started ? "action.done" : "action.cancel"),
-                            bundle: .main
-                        )
+                    if coordinator?.isRunning == true {
+                        // Stops scheduling new zones; the ones in flight finish
+                        // and are recorded (U-9).
+                        Button(role: .destructive) {
+                            runTask?.cancel()
+                        } label: {
+                            Text("bulk.stop", bundle: .main)
+                        }
+                    } else {
+                        Button {
+                            onClose()
+                        } label: {
+                            Text(started ? "action.done" : "action.cancel", bundle: .main)
+                        }
                     }
-                    .disabled(coordinator?.isRunning ?? false)
                 }
             }
         }
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 520)
         #endif
+        // A swipe used to close the sheet and leave the purge running with
+        // no interface and no summary (U-9).
+        .interactiveDismissDisabled(coordinator?.isRunning ?? false)
+        .countsAsPurgeSheet()
     }
 
     // MARK: - Confirm
@@ -78,12 +103,8 @@ struct AccountPurgeSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         MonoTag(text: String(localized: "mac.accountPurge.eyebrow",
                                              defaultValue: "Account · Purge"))
-                        HStack(alignment: .firstTextBaseline, spacing: 0) {
-                            Text("Purge ")
-                            Text(target.name).foregroundStyle(FPColor.accent)
-                            Text(" — \(target.zones.count) zones.")
-                        }
-                        .font(.scaled(size: 28, weight: .semibold))
+                        Text(macHeading)
+                        .fpFont(size: 28, weight: .semibold)
                         .tracking(-0.7)
                         .foregroundStyle(FPColor.text)
                         .fixedSize(horizontal: false, vertical: true)
@@ -91,7 +112,7 @@ struct AccountPurgeSheet: View {
                             localized: "accountPurge.confirmBody",
                             defaultValue: "Cloudflare will clear every cached response for every listed zone. The action cannot be undone."
                         ))
-                        .font(.scaled(size: 13))
+                        .fpFont(size: 13)
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -111,7 +132,7 @@ struct AccountPurgeSheet: View {
                                         .fill(zone.isActive ? FPColor.ok : FPColor.warn)
                                         .frame(width: 5, height: 5)
                                     Text(zone.name)
-                                        .font(.scaled(size: 11, design: .monospaced))
+                                        .fpFont(size: 11, design: .monospaced)
                                         .foregroundStyle(FPColor.text)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -145,10 +166,14 @@ struct AccountPurgeSheet: View {
             // Floating action bar (sticky bottom)
             HStack(spacing: 12) {
                 Circle()
-                    .fill(FPColor.accent)
+                    .fill(FPColor.accentText)
                     .frame(width: 7, height: 7)
-                Text("\(target.zones.count) zones selected")
-                    .font(.scaled(size: 13, weight: .medium))
+                Text(String(
+                    format: String(localized: "mac.accountPurge.selectedCount",
+                                   defaultValue: "%lld zones selected"),
+                    target.zones.count
+                ))
+                    .fpFont(size: 13, weight: .medium)
                     .foregroundStyle(FPColor.text)
                 MonoTag(text: String(localized: "mac.accountPurge.apiCallRate",
                                      defaultValue: "· ~1 api call per zone"),
@@ -156,23 +181,24 @@ struct AccountPurgeSheet: View {
                 Spacer()
                 Button { onClose() } label: {
                     Text("action.cancel", bundle: .main)
-                        .font(.scaled(size: 12, weight: .medium))
+                        .fpFont(size: 12, weight: .medium)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fpFocusRing)
                 .overlay(
                     RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous)
                         .strokeBorder(FPColor.border, lineWidth: 1)
                 )
                 .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("accountPurgeCancel")
 
                 Button {
                     start()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "flame.fill")
-                            .font(.scaled(size: 11, weight: .semibold))
+                            .fpFont(size: 11, weight: .semibold)
                         Text(String(
                             format: String(
                                 localized: "accountPurge.confirmCTA",
@@ -181,8 +207,8 @@ struct AccountPurgeSheet: View {
                             target.zones.count
                         ))
                     }
-                    .font(.scaled(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                    .fpFont(size: 13, weight: .semibold)
+                    .foregroundStyle(FPColor.onAccent)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -192,8 +218,11 @@ struct AccountPurgeSheet: View {
                     )
                     .shadow(color: FPColor.accent.opacity(0.22), radius: 8, x: 0, y: 4)
                 }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.fpFocusRing)
+                // Never the default action (Return): the explicit ⌘⌫ (U-2).
+                .keyboardShortcut(.delete, modifiers: .command)
+                .help(Text("a11y.purgeConfirm.shortcutHelp", bundle: .main))
+                .accessibilityIdentifier("accountPurgeConfirm")
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 14)
@@ -218,7 +247,7 @@ struct AccountPurgeSheet: View {
                     .fill(FPColor.warn.opacity(0.18))
                     .frame(width: 56, height: 56)
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.scaled(size: 24, weight: .semibold))
+                    .fpFont(size: 24, weight: .semibold)
                     .foregroundStyle(FPColor.warn)
             }
             .padding(.top, 18)
@@ -231,7 +260,7 @@ struct AccountPurgeSheet: View {
                     ),
                     target.zones.count, target.name
                 ))
-                .font(.scaled(size: 19, weight: .semibold))
+                .fpFont(size: 19, weight: .semibold)
                 .tracking(-0.3)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
@@ -272,12 +301,25 @@ struct AccountPurgeSheet: View {
                 ))
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.fpBrand)
             .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
+            .keyboardShortcut(.delete, modifiers: .command)
             .padding([.horizontal, .bottom])
         }
     }
+
+    #if os(macOS)
+    /// "Purge colorvivo — 9 zones." with the account name in the accent color.
+    private var macHeading: AttributedString {
+        let format = String(localized: "mac.accountPurge.heading",
+                            defaultValue: "Purge %1$@ — %2$lld zones.")
+        var text = AttributedString(String(format: format, target.name, target.zones.count))
+        if let range = text.range(of: target.name) {
+            text[range].foregroundColor = FPColor.accentText
+        }
+        return text
+    }
+    #endif
 
     // MARK: - Progress
 
@@ -289,6 +331,11 @@ struct AccountPurgeSheet: View {
             ProgressView(value: Double(done), total: Double(max(total, 1)))
                 .padding(.horizontal)
                 .padding(.top, 12)
+
+            // Cloudflare's rate limit (5 a minute per account on Free):
+            // the zones wait and resume; stopping stops the whole run.
+            PurgeWaitBanner(onCancel: { runTask?.cancel() })
+                .padding(.horizontal)
 
             HStack(spacing: 14) {
                 Label("\(coordinator.successCount)",
@@ -304,25 +351,35 @@ struct AccountPurgeSheet: View {
             }
             .font(.footnote)
             .padding(.horizontal)
+            // Numbers next to symbol names meant nothing to VoiceOver (A-5).
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(String(
+                format: String(localized: "a11y.bulk.progress",
+                               defaultValue: "%1$lld purged, %2$lld failed, %3$lld pending"),
+                coordinator.successCount, coordinator.failureCount, coordinator.pendingCount
+            )))
 
             List(coordinator.entries) { entry in
                 HStack {
                     Image(systemName: icon(for: entry.state))
                         .foregroundStyle(tint(for: entry.state))
                         .frame(width: 22)
-                    Text(entry.zone.name)
-                        .font(.footnote.monospaced())
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    if case .failed(let message) = entry.state {
-                        Text(message)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.zone.name)
+                            .font(.footnote.monospaced())
+                            .criticalText()
+                        if case .failed(let message) = entry.state {
+                            // Whole message, under the name: it was a
+                            // truncated line at the far right (U-8).
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(FPColor.err)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
+                .accessibilityElement(children: .combine)
             }
             #if os(macOS)
             .listStyle(.inset)
@@ -331,14 +388,29 @@ struct AccountPurgeSheet: View {
             #endif
 
             if !coordinator.isRunning {
-                Button {
-                    onClose()
-                } label: {
-                    Text("action.done", bundle: .main)
-                        .frame(maxWidth: .infinity)
+                VStack(spacing: 10) {
+                    let retryable = coordinator.failureCount + coordinator.pendingCount
+                    if retryable > 0 {
+                        Button {
+                            retry(coordinator: coordinator)
+                        } label: {
+                            Text(String(format: String(localized: "bulk.retryFailed",
+                                                       defaultValue: "Retry %lld not purged"),
+                                        retryable))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    }
+                    Button {
+                        onClose()
+                    } label: {
+                        Text("action.done", bundle: .main)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.fpBrand)
+                    .controlSize(.large)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
                 .padding([.horizontal, .bottom])
             }
         }
@@ -352,13 +424,34 @@ struct AccountPurgeSheet: View {
         coordinator = c
         started = true
         Haptic.warning.play()
-        Task {
+        Announcer.announce(String(
+            format: String(localized: "a11y.bulk.started", defaultValue: "Purging %lld zones…"),
+            target.zones.count
+        ))
+        launch(c)
+    }
+
+    private func retry(coordinator c: BulkPurgeCoordinator) {
+        c.prepareRetry()
+        Haptic.warning.play()
+        Announcer.announce(String(
+            format: String(localized: "a11y.bulk.started", defaultValue: "Purging %lld zones…"),
+            c.pendingCount
+        ))
+        launch(c)
+    }
+
+    private func launch(_ c: BulkPurgeCoordinator) {
+        runTask = Task {
             await c.run()
-            if c.failureCount == 0 {
+            if c.failureCount == 0 && c.pendingCount == 0 {
                 Haptic.success.play()
             } else {
                 Haptic.error.play()
             }
+            // Zones left pending by a stop count as not purged.
+            Announcer.announce(PurgeFeedback.bulk(succeeded: c.successCount,
+                                                  failed: c.failureCount + c.pendingCount).message)
         }
     }
 
@@ -374,7 +467,7 @@ struct AccountPurgeSheet: View {
     private func tint(for state: BulkPurgeCoordinator.ZoneState) -> Color {
         switch state {
         case .pending: return .secondary
-        case .inflight: return FPColor.accent
+        case .inflight: return FPColor.accentText
         case .succeeded: return FPColor.ok
         case .failed: return FPColor.err
         }

@@ -42,20 +42,21 @@ final class CacheServiceTests: XCTestCase {
         }
     }
 
-    func test_purgeURLs_chunksAt30() async throws {
+    func test_purgeURLs_chunksAt100() async throws {
         let requestCount = CallCounter()
         MockURLProtocol.handler = { _ in
             requestCount.increment()
             return try .fixture("purge_success")
         }
-        let urls = (0..<65).map { "https://example.com/\($0).css" }
+        let urls = (0..<101).map { "https://example.com/\($0).css" }
         let batch = try await makeService().purgeURLs(zoneID: "zone_id_1", urls: urls)
-        XCTAssertEqual(requestCount.value, 3, "65 URLs should chunk into 3 requests (30+30+5)")
-        XCTAssertEqual(batch.chunks.count, 3)
+        XCTAssertEqual(CacheService.maxURLsPerRequest, 100)
+        XCTAssertEqual(requestCount.value, 2, "101 URLs should chunk into 2 requests (100+1)")
+        XCTAssertEqual(batch.chunks.count, 2)
         XCTAssertTrue(batch.isFullSuccess)
-        XCTAssertEqual(batch.successCount, 3)
+        XCTAssertEqual(batch.successCount, 2)
         XCTAssertEqual(batch.failureCount, 0)
-        XCTAssertEqual(batch.chunks.map(\.urlCount), [30, 30, 5])
+        XCTAssertEqual(batch.chunks.map(\.urlCount), [100, 1])
     }
 
     func test_purgeURLs_partialFailure_reportsPerChunkOutcome() async throws {
@@ -69,7 +70,7 @@ final class CacheServiceTests: XCTestCase {
             }
             return try .fixture("purge_success")
         }
-        let urls = (0..<65).map { "https://example.com/\($0).css" }
+        let urls = (0..<205).map { "https://example.com/\($0).css" }
         let batch = try await makeService().purgeURLs(zoneID: "zone_id_1", urls: urls)
         XCTAssertEqual(batch.chunks.count, 3)
         XCTAssertFalse(batch.isFullSuccess)
@@ -121,7 +122,7 @@ final class CacheServiceTests: XCTestCase {
             collector.add(request)
             return try .fixture("purge_success")
         }
-        let urls = (0..<35).map { "https://example.com/\($0).css" }   // 30 + 5 → 2 chunks
+        let urls = (0..<105).map { "https://example.com/\($0).css" }   // 100 + 5 → 2 chunks
         _ = try await makeService().purgeURLs(zoneID: "zone_id_1", urls: urls)
 
         let requests = collector.requests
@@ -136,7 +137,7 @@ final class CacheServiceTests: XCTestCase {
         }
         // The exact set the user selected must be sent — nothing dropped, duplicated, or altered.
         XCTAssertEqual(sent.sorted(), urls.sorted())
-        XCTAssertEqual(sent.count, 35)
+        XCTAssertEqual(sent.count, 105)
     }
 }
 

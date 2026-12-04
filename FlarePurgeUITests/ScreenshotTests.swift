@@ -81,7 +81,7 @@ final class ScreenshotTests: XCTestCase {
                 capture(app, name: "07-about")
             }
             #else
-            dismissSheet(app)
+            app.typeKey("w", modifierFlags: .command)   // closes the Settings window
             sleep(1)
             if openMacAbout(app) {
                 sleep(1)
@@ -102,12 +102,22 @@ final class ScreenshotTests: XCTestCase {
             let btn = app.buttons.matching(
                 NSPredicate(format: "label BEGINSWITH[c] %@", prefix)
             ).firstMatch
-            if btn.waitForExistence(timeout: 2) { btn.tap(); return true }
+            if btn.waitForExistence(timeout: 2) { press(btn); return true }
         }
         return false
     }
 
     // MARK: - Navigation helpers
+
+    /// On macOS `tap()` compiles but does not press SwiftUI card buttons;
+    /// `click()` does.
+    private func press(_ element: XCUIElement) {
+        #if os(macOS)
+        element.click()
+        #else
+        element.tap()
+        #endif
+    }
 
     private func capture(_ app: XCUIApplication, name: String) {
         #if os(macOS)
@@ -115,7 +125,11 @@ final class ScreenshotTests: XCTestCase {
         // the entire display including other apps; the Window element
         // returns just our app surface (sheets render over it so they are
         // still included in the image).
-        let window = app.windows.firstMatch
+        // The main window, by its scene identifier ("main-AppWindow-1"): the
+        // Settings and About windows open in front of it and would otherwise
+        // be the first match. Windows over it still show in its frame.
+        let main = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "main")).firstMatch
+        let window = main.exists ? main : app.windows.firstMatch
         let screenshot: XCUIScreenshot = window.exists ? window.screenshot() : app.screenshot()
         #else
         let screenshot = app.screenshot()
@@ -127,19 +141,55 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func tapFirstZone(_ app: XCUIApplication) -> Bool {
-        // Try multiple selectors — layout differs between iOS custom rows and Mac table.
+        #if os(macOS)
+        return clickFirstZoneInTable(app)
+        #else
+        // Try multiple selectors — iOS custom rows / iPad list.
         let candidates: [String] = [
             "colorvivo.com", "flarepurge.com", "agentready.md", "revistacloud.com"
         ]
         for name in candidates {
-            let hit = app.staticTexts[name]
+            // firstMatch: once a zone is open its name also shows in the
+            // inspector, and a plain subscript would fail with "Multiple
+            // matching elements".
+            let hit = app.staticTexts[name].firstMatch
             if hit.waitForExistence(timeout: 3) {
                 hit.tap()
                 return true
             }
         }
         return false
+        #endif
     }
+
+    #if os(macOS)
+    /// The Mac zone list is a SwiftUI `Table`, which reaches the
+    /// accessibility tree as an outline next to the sidebar's. `tap()` on an
+    /// app-wide static text did not select the row (the 1.8 Mac screenshots
+    /// were taken by hand). Click the zone name inside the table, with the
+    /// app active, and wait for the inspector to show the zone ("Zone ID ·
+    /// <id>"); click once more if the first click only activated the window.
+    private func clickFirstZoneInTable(_ app: XCUIApplication) -> Bool {
+        app.activate()
+        let table = app.outlines.matching(NSPredicate(format: "label != %@", "Sidebar")).firstMatch
+        guard table.waitForExistence(timeout: 10) else { return false }
+        let zones: [(name: String, id: String)] = [
+            ("colorvivo.com", "cv01colorvivocom"), ("flarepurge.com", "cv02flarepurgecom")
+        ]
+        for zone in zones {
+            let name = table.staticTexts[zone.name].firstMatch
+            guard name.waitForExistence(timeout: 3) else { continue }
+            let inspector = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "· \(zone.id)")
+            ).firstMatch
+            for _ in 0..<2 {
+                name.click()
+                if inspector.waitForExistence(timeout: 3) { return true }
+            }
+        }
+        return false
+    }
+    #endif
 
     private func tapSelective(_ app: XCUIApplication) -> Bool {
         // The Mac "selective" PurgeActionCard exposes its accessibility label
@@ -155,14 +205,14 @@ final class ScreenshotTests: XCTestCase {
             let btn = app.buttons.matching(
                 NSPredicate(format: "label CONTAINS[c] %@", fragment)
             ).firstMatch
-            if btn.waitForExistence(timeout: 2) { btn.tap(); return true }
+            if btn.waitForExistence(timeout: 2) { press(btn); return true }
         }
         // Last-ditch fallback — any static text with the localized title.
         for fragment in fragments {
             let txt = app.staticTexts.matching(
                 NSPredicate(format: "label CONTAINS[c] %@", fragment)
             ).firstMatch
-            if txt.exists { txt.tap(); return true }
+            if txt.exists { press(txt); return true }
         }
         return false
     }
@@ -198,9 +248,10 @@ final class ScreenshotTests: XCTestCase {
 
     private func openSettings(_ app: XCUIApplication) -> Bool {
         #if os(macOS)
-        // Mac opens Settings via ⌘, which we wire to the modal sheet.
+        // Mac: ⌘, opens the SwiftUI Settings window over the main window.
         app.typeKey(",", modifierFlags: .command)
-        return app.sheets.firstMatch.waitForExistence(timeout: 2)
+        return app.windows.matching(NSPredicate(format: "identifier CONTAINS %@", "Settings"))
+            .firstMatch.waitForExistence(timeout: 5)
         #else
         // iPhone custom floating tab bar: "Settings" button in accessibility tree.
         // iPad sidebar: NavigationLink labeled "Settings" — reachable as cell or staticText.
@@ -253,12 +304,17 @@ final class ScreenshotTests: XCTestCase {
     #endif
 
     private func dismissSheet(_ app: XCUIApplication) {
+        #if os(macOS)
+        // Every Mac sheet cancels with Esc (and "Cancel" can match several
+        // buttons once a sheet is open over the window).
+        app.typeKey(.escape, modifierFlags: [])
+        return
+        #else
         let cancel = app.buttons["Cancel"]
         if cancel.exists { cancel.tap(); return }
         let esc = app.buttons["Cancelar"]
         if esc.exists { esc.tap(); return }
         // Swipe down as fallback on iOS sheets.
-        #if os(iOS)
         app.swipeDown(velocity: .fast)
         #endif
     }

@@ -18,8 +18,13 @@ final class BulkPurgeCoordinator {
         var id: String { zone.id }
     }
 
-    var entries: [Entry] = []
-    var isRunning: Bool = false
+    private(set) var entries: [Entry] = []
+    private(set) var isRunning: Bool = false
+    /// Kept in step with each state change instead of scanning every entry
+    /// three times per render of the progress view (P-6).
+    private(set) var successCount = 0
+    private(set) var failureCount = 0
+    private(set) var pendingCount = 0
     private let cacheService: any CacheServicing
     private let maxConcurrent: Int
 
@@ -38,6 +43,47 @@ final class BulkPurgeCoordinator {
         // `entries` mid-run could index past the end of the new array (crash).
         guard !isRunning else { return }
         entries = zones.map { Entry(zone: $0, state: .pending) }
+        recount()
+    }
+
+    /// Puts the failed zones back in the queue, so `run()` retries only
+    /// those (U-8). Zones left pending by a stop are retried too.
+    func prepareRetry() {
+        guard !isRunning else { return }
+        for index in entries.indices {
+            if case .failed = entries[index].state { entries[index].state = .pending }
+        }
+        recount()
+    }
+
+    private func setState(_ state: ZoneState, at index: Int) {
+        adjustCount(for: entries[index].state, by: -1)
+        entries[index].state = state
+        adjustCount(for: state, by: 1)
+    }
+
+    private func adjustCount(for state: ZoneState, by delta: Int) {
+        switch state {
+        case .succeeded: successCount += delta
+        case .failed: failureCount += delta
+        case .pending: pendingCount += delta
+        case .inflight: break
+        }
+    }
+
+    private func recount() {
+        var ok = 0, failed = 0, pending = 0
+        for entry in entries {
+            switch entry.state {
+            case .succeeded: ok += 1
+            case .failed: failed += 1
+            case .pending: pending += 1
+            case .inflight: break
+            }
+        }
+        successCount = ok
+        failureCount = failed
+        pendingCount = pending
     }
 
     func run() async {
@@ -48,7 +94,8 @@ final class BulkPurgeCoordinator {
         let cacheService = self.cacheService
 
         await withTaskGroup(of: (String, ZoneState).self) { group in
-            var iterator = entries.indices.makeIterator()
+            // Only queued zones: a retry skips the ones already purged.
+            var iterator = entries.indices.filter { entries[$0].state == .pending }.makeIterator()
 
             // Seed up to maxConcurrent zones, stopping early if the enclosing
             // task was cancelled. Cooperative cancellation stops scheduling new
@@ -56,18 +103,18 @@ final class BulkPurgeCoordinator {
             for _ in 0..<maxConcurrent {
                 guard !Task.isCancelled, let index = iterator.next() else { break }
                 let zoneID = entries[index].zone.id
-                entries[index].state = .inflight
+                setState(.inflight, at: index)
                 group.addTask { (zoneID, await Self.purge(zoneID: zoneID, using: cacheService)) }
             }
 
             for await (zoneID, outcome) in group {
                 if let idx = entries.firstIndex(where: { $0.id == zoneID }) {
-                    entries[idx].state = outcome
+                    setState(outcome, at: idx)
                 }
                 // Refill from the queue unless cancelled.
                 guard !Task.isCancelled, let next = iterator.next() else { continue }
                 let nextID = entries[next].zone.id
-                entries[next].state = .inflight
+                setState(.inflight, at: next)
                 group.addTask { (nextID, await Self.purge(zoneID: nextID, using: cacheService)) }
             }
         }
@@ -80,26 +127,5 @@ final class BulkPurgeCoordinator {
         } catch {
             return .failed(ErrorDisplay.userMessage(for: error, operation: "purge.bulk.zone"))
         }
-    }
-
-    var successCount: Int {
-        entries.filter {
-            if case .succeeded = $0.state { return true }
-            return false
-        }.count
-    }
-
-    var failureCount: Int {
-        entries.filter {
-            if case .failed = $0.state { return true }
-            return false
-        }.count
-    }
-
-    var pendingCount: Int {
-        entries.filter {
-            if case .pending = $0.state { return true }
-            return false
-        }.count
     }
 }

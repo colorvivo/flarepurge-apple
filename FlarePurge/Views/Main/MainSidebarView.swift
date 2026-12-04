@@ -1,155 +1,263 @@
 import SwiftUI
 import CloudflareKit
+import EditionKit
 
 struct MainSidebarView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.layoutStyle) private var layoutStyle
     @Environment(\.openSettingsAction) private var openSettingsAction
-    @State private var selection: SidebarItem? = .zones
+    // Never optional: the window always shows one section. With an optional
+    // selection, ⌘-click on the selected row of the Mac sidebar deselected it;
+    // the middle column fell back to the zones (`selection ?? .zones`) but the
+    // inspector required `selection == .zones`, so it went blank and stayed
+    // blank whatever zone was picked.
+    @State private var selection: SidebarItem = .zones
     @State private var showAddAccount = false
     @State private var selectedZone: Zone?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     enum SidebarItem: Hashable {
         case zones
+        case history
         case settings
+        /// A screen of the linked edition (`Slot.appDestinations`), by
+        /// contribution ID.
+        case edition(String)
+
+        /// The section to show when the sidebar list proposes `proposed`.
+        /// A list with an optional selection proposes `nil` when its row is
+        /// deselected; that keeps the current section instead of leaving the
+        /// window without one.
+        static func resolve(current: SidebarItem, proposed: SidebarItem?) -> SidebarItem {
+            proposed ?? current
+        }
+    }
+
+    /// What the third column shows. Only the zones section has an inspector.
+    enum InspectorContent: Equatable {
+        case zone(Zone)
+        case placeholder
+        case none
+
+        static func make(section: SidebarItem, selectedZone: Zone?) -> InspectorContent {
+            guard section == .zones else { return .none }
+            if let selectedZone { return .zone(selectedZone) }
+            return .placeholder
+        }
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebar
-                #if os(macOS)
-                .frame(minWidth: 220, idealWidth: 240)
-                #endif
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
-        } content: {
-            mainContent
-                .navigationSplitViewColumnWidth(min: 360, ideal: 460, max: 620)
-        } detail: {
-            inspector
-                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+        Group {
+            if selection == .zones {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    sidebarColumn
+                } content: {
+                    mainContent
+                        .navigationSplitViewColumnWidth(min: 360, ideal: 460, max: 620)
+                } detail: {
+                    inspector
+                        .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                // History and Settings have no inspector: two columns, so the
+                // right half of the iPad is not left empty and grey (U-16).
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    sidebarColumn
+                } detail: {
+                    NavigationStack {
+                        mainContent
+                    }
+                }
+                .navigationSplitViewStyle(.balanced)
+            }
         }
-        .navigationSplitViewStyle(.balanced)
         .sheet(isPresented: $showAddAccount) {
             AddAccountSheet(isPresented: $showAddAccount)
         }
     }
 
+    private var sidebarColumn: some View {
+        sidebar
+            #if os(macOS)
+            .frame(minWidth: 220, idealWidth: 240)
+            #endif
+            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 300)
+    }
+
     @ViewBuilder
     private var sidebar: some View {
-        List(selection: $selection) {
-            Section {
-                ForEach(appState.accounts) { account in
-                    Button {
-                        appState.switchToAccount(account)
-                    } label: {
-                        APIAccountRow(
-                            account: account,
-                            isActive: account.id == appState.activeAccount?.id
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button {
-                    showAddAccount = true
-                } label: {
-                    Label {
-                        Text("accounts.add", bundle: .main)
-                            .foregroundStyle(.tint)
-                    } icon: {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(.tint)
-                    }
-                }
-                .buttonStyle(.plain)
-            } header: {
-                #if os(macOS)
-                MonoTag(
-                    text: String(localized: "sidebar.apiAccounts",
-                                 defaultValue: "API accounts"),
-                    size: 10,
-                    color: FPColor.textMutedDim,
-                    prefix: nil
-                )
-                #else
-                Text("sidebar.apiAccounts", bundle: .main)
-                #endif
-            }
-
-            Section {
-                NavigationLink(value: SidebarItem.zones) {
-                    Label {
-                        Text("sidebar.zones", bundle: .main)
-                    } icon: {
-                        Image(systemName: "globe")
-                    }
-                }
-                #if !os(macOS)
-                NavigationLink(value: SidebarItem.settings) {
-                    Label {
-                        Text("sidebar.settings", bundle: .main)
-                    } icon: {
-                        Image(systemName: "gearshape")
-                    }
-                }
-                #endif
-            } header: {
-                #if os(macOS)
-                MonoTag(
-                    text: String(localized: "sidebar.sections",
-                                 defaultValue: "Sections"),
-                    size: 10,
-                    color: FPColor.textMutedDim,
-                    prefix: nil
-                )
-                #else
-                Text("sidebar.sections", bundle: .main)
-                #endif
-            }
-
+        sidebarList
             #if os(macOS)
-            Section {
+            .listStyle(.sidebar)
+            #endif
+            .navigationTitle(Text("app.name", bundle: .main))
+    }
+
+    @ViewBuilder
+    private var sidebarList: some View {
+        #if os(macOS)
+        // Non-optional selection: "a single row that cannot be deselected"
+        // (List.init(selection:content:), macOS 13+).
+        List(selection: $selection) {
+            sidebarSections
+        }
+        #else
+        // That initializer is macOS-only; elsewhere the optional binding
+        // ignores a deselection.
+        List(selection: Binding<SidebarItem?>(
+            get: { selection },
+            set: { selection = SidebarItem.resolve(current: selection, proposed: $0) }
+        )) {
+            sidebarSections
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private var sidebarSections: some View {
+        Section {
+            ForEach(appState.accounts) { account in
                 Button {
-                    openSettingsAction()
+                    appState.switchToAccount(account)
                 } label: {
-                    Label {
-                        Text("sidebar.settings", bundle: .main)
-                            .foregroundStyle(.primary)
-                    } icon: {
-                        Image(systemName: "gearshape")
-                    }
+                    APIAccountRow(
+                        account: account,
+                        isActive: account.id == appState.activeAccount?.id
+                    )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(account.id == appState.activeAccount?.id ? [.isSelected] : [])
             }
+            Button {
+                showAddAccount = true
+            } label: {
+                Label {
+                    Text("accounts.add", bundle: .main)
+                        .foregroundStyle(.tint)
+                } icon: {
+                    Image(systemName: "plus.circle.fill")
+                        .foregroundStyle(.tint)
+                }
+            }
+            .buttonStyle(.plain)
+        } header: {
+            #if os(macOS)
+            MonoTag(
+                text: String(localized: "sidebar.apiAccounts",
+                             defaultValue: "API accounts"),
+                size: 10,
+                color: FPColor.textMutedDim,
+                prefix: nil
+            )
+            #else
+            Text("sidebar.apiAccounts", bundle: .main)
             #endif
         }
+
+        Section {
+            NavigationLink(value: SidebarItem.zones) {
+                Label {
+                    Text("sidebar.zones", bundle: .main)
+                } icon: {
+                    Image(systemName: "globe")
+                }
+            }
+            NavigationLink(value: SidebarItem.history) {
+                Label {
+                    Text("sidebar.history", bundle: .main)
+                } icon: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+            }
+            // Screens of the linked edition (none in the free edition).
+            ForEach(destinations) { destination in
+                if let launcher = destination.launcher {
+                    NavigationLink(value: SidebarItem.edition(destination.id)) {
+                        Label {
+                            Text(launcher.title)
+                        } icon: {
+                            Image(systemName: launcher.systemImage)
+                        }
+                    }
+                }
+            }
+            #if !os(macOS)
+            NavigationLink(value: SidebarItem.settings) {
+                Label {
+                    Text("sidebar.settings", bundle: .main)
+                } icon: {
+                    Image(systemName: "gearshape")
+                }
+            }
+            #endif
+        } header: {
+            #if os(macOS)
+            MonoTag(
+                text: String(localized: "sidebar.sections",
+                             defaultValue: "Sections"),
+                size: 10,
+                color: FPColor.textMutedDim,
+                prefix: nil
+            )
+            #else
+            Text("sidebar.sections", bundle: .main)
+            #endif
+        }
+
         #if os(macOS)
-        .listStyle(.sidebar)
+        Section {
+            Button {
+                openSettingsAction()
+            } label: {
+                Label {
+                    Text("sidebar.settings", bundle: .main)
+                        .foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "gearshape")
+                }
+            }
+            .buttonStyle(.plain)
+        }
         #endif
-        .navigationTitle(Text("app.name", bundle: .main))
     }
 
     @ViewBuilder
     private var mainContent: some View {
-        switch selection ?? .zones {
+        switch selection {
         case .zones:
             if layoutStyle == .desktop {
                 ZoneTableView(selectedZone: $selectedZone)
             } else {
                 ZoneListView(selectedZone: $selectedZone)
             }
+        case .history:
+            PurgeHistoryView()
         case .settings:
             SettingsView(onAddAccount: { showAddAccount = true })
+        case .edition(let id):
+            if let destination = destinations.first(where: { $0.id == id }) {
+                destination.view
+            } else {
+                // The edition no longer offers it (entitlement changed).
+                Color.clear
+                    .onAppear { selection = .zones }
+            }
         }
+    }
+
+    private var destinations: [Contribution] {
+        appState.edition.contributions(for: .appDestinations)
     }
 
     @ViewBuilder
     private var inspector: some View {
-        if selection == .zones, let selectedZone {
-            ZoneInspectorView(zone: selectedZone)
-        } else if selection == .zones {
+        switch InspectorContent.make(section: selection, selectedZone: selectedZone) {
+        case .zone(let zone):
+            ZoneInspectorView(zone: zone)
+        case .placeholder:
             InspectorPlaceholder()
-        } else {
+        case .none:
             EmptyView()
         }
     }
@@ -163,11 +271,11 @@ private struct APIAccountRow: View {
         HStack(spacing: 10) {
             #if os(macOS)
             Circle()
-                .fill(isActive ? FPColor.accent : Color.secondary.opacity(0.45))
+                .fill(isActive ? FPColor.accentText : Color.secondary.opacity(0.45))
                 .frame(width: 7, height: 7)
             #else
             Image(systemName: isActive ? "circle.fill" : "circle")
-                .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                .foregroundStyle(isActive ? FPColor.accentText : Color.secondary)
                 .font(.caption)
             #endif
             VStack(alignment: .leading, spacing: 1) {
@@ -202,11 +310,11 @@ private struct InspectorPlaceholder: View {
                         .fill(.primary.opacity(0.04))
                         .frame(width: 84, height: 84)
                     Image(systemName: "flame")
-                        .font(.scaled(size: 36, weight: .regular))
+                        .fpFont(size: 36, weight: .regular)
                         #if os(macOS)
-                        .foregroundStyle(FPColor.accent.opacity(0.85))
+                        .foregroundStyle(FPColor.accentText)
                         #else
-                        .foregroundStyle(Color.accentColor.opacity(0.85))
+                        .foregroundStyle(FPColor.accentText)
                         #endif
                         .symbolRenderingMode(.hierarchical)
                 }
@@ -217,7 +325,7 @@ private struct InspectorPlaceholder: View {
                                      defaultValue: "Ready"))
                 #endif
                 Text("inspector.placeholder", bundle: .main)
-                    .font(.scaled(size: 18, weight: .semibold))
+                    .fpFont(size: 18, weight: .semibold)
                     .foregroundStyle(.primary)
                 Text("inspector.placeholder.subtitle", bundle: .main)
                     .font(.subheadline)

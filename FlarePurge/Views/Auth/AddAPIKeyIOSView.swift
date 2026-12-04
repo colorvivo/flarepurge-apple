@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import EditionKit
 import UIKit
 import CloudflareKit
 
@@ -21,8 +22,10 @@ struct AddAPIKeyIOSView: View {
     @State private var isSubmitting = false
     @State private var errorMessage: String?
 
-    init(appState: AppState, onCompleted: @escaping () -> Void) {
-        let vm = AuthViewModel(appState: appState)
+    /// `replacing`: enter a new token for this account (its token was
+    /// rejected) instead of adding an account. The label field is hidden.
+    init(appState: AppState, replacing: StoredAccount? = nil, onCompleted: @escaping () -> Void) {
+        let vm = AuthViewModel(appState: appState, replacing: replacing)
         vm.step = .pasteToken
         self._viewModel = State(initialValue: vm)
         self.onCompleted = onCompleted
@@ -37,37 +40,39 @@ struct AddAPIKeyIOSView: View {
                         IOSOverline(text: String(localized: "ios.addKey.eyebrow.credentials", defaultValue: "Credentials"))
                         Text(String(localized: "ios.addKey.title",
                                     defaultValue: "Paste your token."))
-                            .font(.scaled(size: 28, weight: .heavy))
+                            .fpFont(size: 28, weight: .heavy)
                             .tracking(-0.6)
                             .foregroundStyle(.primary)
                         Text(String(localized: "ios.addKey.body",
                                     defaultValue: "We verify it with Cloudflare, store it in the Keychain, and never send it anywhere else."))
-                            .font(.scaled(size: 14))
+                            .fpFont(size: 14)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
 
-                    // Label field
-                    fieldCard(
-                        label: "Label",
-                        hint: nil
-                    ) {
-                        TextField(
-                            String(localized: "accounts.labelPlaceholder", defaultValue: "Label"),
-                            text: Binding(
-                                get: { viewModel.labelInput },
-                                set: { viewModel.labelInput = $0 }
+                    // Label field (not when replacing a token: the account keeps its label)
+                    if viewModel.replacing == nil {
+                        fieldCard(
+                            label: String(localized: "tokenWizard.labelField.label", defaultValue: "label").capitalized(with: .current),
+                            hint: nil
+                        ) {
+                            TextField(
+                                String(localized: "accounts.labelPlaceholder", defaultValue: "Label"),
+                                text: Binding(
+                                    get: { viewModel.labelInput },
+                                    set: { viewModel.labelInput = $0 }
+                                )
                             )
-                        )
-                        .textFieldStyle(.plain)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
-                        .font(.scaled(size: 16))
-                        .foregroundStyle(.primary)
+                            .textFieldStyle(.plain)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                            .fpFont(size: 16)
+                            .foregroundStyle(.primary)
+                        }
+                        .padding(.horizontal, 16)
                     }
-                    .padding(.horizontal, 16)
 
                     // API token field
                     fieldCard(
@@ -97,14 +102,14 @@ struct AddAPIKeyIOSView: View {
                             .textFieldStyle(.plain)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                            .font(.scaled(size: 15, design: .monospaced))
+                            .fpFont(size: 15, design: .monospaced)
                             .foregroundStyle(.primary)
 
                             Button {
                                 reveal.toggle()
                             } label: {
                                 Image(systemName: reveal ? "eye.slash" : "eye")
-                                    .font(.scaled(size: 15))
+                                    .fpFont(size: 15)
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
@@ -125,12 +130,12 @@ struct AddAPIKeyIOSView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "doc.on.clipboard")
-                                .font(.scaled(size: 14, weight: .semibold))
+                                .fpFont(size: 14, weight: .semibold)
                             Text(String(localized: "tokenWizard.paste.cta",
                                         defaultValue: "Paste from clipboard"))
-                                .font(.scaled(size: 15, weight: .semibold))
+                                .fpFont(size: 15, weight: .semibold)
                         }
-                        .foregroundStyle(FPColor.iOS.accent)
+                        .foregroundStyle(FPColor.iOS.accentText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(FPColor.iOS.accentSoft, in: RoundedRectangle(cornerRadius: 14))
@@ -162,15 +167,14 @@ struct AddAPIKeyIOSView: View {
                                 desc: String(localized: "mac.perm.cachePurge.desc",
                                              defaultValue: "Purge cache per zone")
                             )
-                            Rectangle()
-                                .fill(FPColor.iOS.borderSoft)
-                                .frame(height: 0.5)
-                                .padding(.leading, 48)
-                            permissionRowIOS(
-                                name: "Account · Read",
-                                desc: String(localized: "mac.perm.accountRead.desc",
-                                             defaultValue: "Read account to scope access")
-                            )
+                            // Extra permissions of the linked edition (empty in the free one).
+                            ForEach(appState.edition.extraTokenPermissions()) { permission in
+                                Rectangle()
+                                    .fill(FPColor.iOS.borderSoft)
+                                    .frame(height: 0.5)
+                                    .padding(.leading, 48)
+                                permissionRowIOS(name: permission.name, desc: permission.purpose)
+                            }
                         }
                         .background(FPColor.iOS.card, in: RoundedRectangle(cornerRadius: 18))
                         .overlay(
@@ -185,7 +189,7 @@ struct AddAPIKeyIOSView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(FPColor.iOS.red)
                             Text(errorMessage)
-                                .font(.scaled(size: 13))
+                                .fpFont(size: 13)
                                 .foregroundStyle(.primary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -203,7 +207,7 @@ struct AddAPIKeyIOSView: View {
                 }
                 .padding(.top, 8)
             }
-            .navigationTitle(Text(String(localized: "accounts.add", defaultValue: "Add API key")))
+            .navigationTitle(Text(navigationTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -231,6 +235,14 @@ struct AddAPIKeyIOSView: View {
         }
     }
 
+    private var navigationTitle: String {
+        if let replacing = viewModel.replacing {
+            return String(localized: "accounts.replaceToken.title",
+                          defaultValue: "New token for “\(replacing.label)”")
+        }
+        return String(localized: "accounts.add", defaultValue: "Add API key")
+    }
+
     @ViewBuilder
     private func fieldCard<Input: View>(
         label: String,
@@ -243,7 +255,7 @@ struct AddAPIKeyIOSView: View {
                 Spacer()
                 if let hint {
                     Text(hint)
-                        .font(.scaled(size: 11, design: .monospaced))
+                        .fpFont(size: 11, design: .monospaced)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -266,15 +278,15 @@ struct AddAPIKeyIOSView: View {
                     .fill(FPColor.iOS.green.opacity(0.15))
                     .frame(width: 22, height: 22)
                 Image(systemName: "checkmark")
-                    .font(.scaled(size: 11, weight: .bold))
+                    .fpFont(size: 11, weight: .bold)
                     .foregroundStyle(FPColor.iOS.green)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.scaled(size: 14, weight: .medium, design: .monospaced))
+                    .fpFont(size: 14, weight: .medium, design: .monospaced)
                     .foregroundStyle(.primary)
                 Text(desc)
-                    .font(.scaled(size: 12))
+                    .fpFont(size: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -293,6 +305,12 @@ struct AddAPIKeyIOSView: View {
         isSubmitting = true
         defer { isSubmitting = false }
         await viewModel.submitToken()
+        if let problem = viewModel.tokenProblem {
+            // Not a token at all (checked locally; nothing was sent).
+            errorMessage = problem
+            Haptic.error.play()
+            return
+        }
         switch viewModel.step {
         case .labelPrompt:
             // If user didn't type a label, the VM has a default suggestion.
@@ -309,6 +327,10 @@ struct AddAPIKeyIOSView: View {
         case .failure(let error):
             errorMessage = error.localizedDescription
             Haptic.error.play()
+        case .duplicate(let label):
+            errorMessage = AuthViewModel.duplicateMessage(label: label)
+            viewModel.step = .pasteToken
+            Haptic.warning.play()
         case .success:
             // Multi-account edge case — pass through.
             Haptic.success.play()

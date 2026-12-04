@@ -4,5 +4,12 @@
 <dict>
     <key>com.apple.security.network.client</key>
     <true/>
+    <!-- Same group as Release. KeychainManager uses the data protection
+         keychain (kSecUseDataProtectionKeychain), which on macOS needs a
+         keychain access group entitlement or every call fails with -34018. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)com.colorvivo.flarepurge.shared</string>
+    </array>
 </dict>
 </plist>

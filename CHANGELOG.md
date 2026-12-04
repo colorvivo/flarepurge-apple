@@ -6,6 +6,87 @@ All notable changes to the user-facing behavior of FlarePurge are recorded here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [SemVer 2.0.0](https://semver.org/).
 
+## [1.8.0] — 2026-12-03 _(December 2026: security audit, UX review and free improvements)_
+
+### Version
+- `MARKETING_VERSION` 1.8.0, `CURRENT_PROJECT_VERSION` 13.
+- The app talks to its edition through `EditionKit` (extension points only); this repository builds the free edition from `EditionStub`, which is also what ships in the App Store.
+
+### Free improvements _(December 2026)_
+- **100 items per request** (was 30) for selective URL and hostname purges, the limit Cloudflare now accepts on every plan. 101 URLs are 2 requests.
+- **Wait instead of failing on Cloudflare's rate limit** (5 purges a minute per account on Free): purge everything, selective, account and favorites bulk purges and the menu bar extra show a countdown and resume by themselves; "Stop waiting" stops and leaves what wasn't sent ready to retry. Honours `Retry-After` (or the `Ratelimit` header), 12 s on Free otherwise, at most 5 waits of up to 2 minutes per request (the same caps as the Android and Windows apps); error 1134 counts as the rate limit. Purges no longer retry silently.
+- **Development Mode warning**: a "Dev Mode" badge in the zone list and "Development Mode on · 2 hr, 10 min left" in the zone detail, explaining that the cache is bypassed so a purge shows nothing until it ends. Read from the zone's `development_mode` (Zone Read, no new permission, no extra request); icon and text, not color alone, with the time left for VoiceOver.
+- **Paste a URL to find its zone**: in the zone search ("Search zones or paste a URL"), `https://www.example.com/path` finds the zone named after its host or closest parent domain, across every Cloudflare account of the key, with "Open zone" and "Purge this URL…" (selective purge with the URL already in). A zone in another saved account offers to switch; no match says so. Local matching only (IDN/punycode, ports, user info, trailing dots, case), no requests. In selective purge, a URL from another zone says which zone it belongs to.
+- The batching and rate-limit wait live in CloudflareKit (`PurgeLimits`, `PurgeRateLimit`, `PurgeRateLimitWaiter`, `PurgeBatchRunner`).
+
+### Links and "Open in Cloudflare" _(December 2026)_
+- **"Open in Cloudflare"** in the zone detail opens the zone's caching page in the Cloudflare dashboard.
+- **`flarepurge://` links** (`zone`, `purge`) are validated (scheme, length, ID format, `http`/`https` only, up to 30 URLs) and a purge link only opens a confirmation sheet showing the zone, account and where it came from; it never purges by itself. The history shows where each purge came from.
+
+### Usability and accessibility _(December 2026 UX review)_
+- **The purge confirmation is now translated** ("Purge colorvivo.com?") in all 21 languages; `purgeConfirm.title` and 16 other keys were missing, plus several English literals. A test fails if the code uses a key that is missing from the catalog or lacks a language.
+- **No destructive action is the default action**: Return no longer purges on Mac. Buttons name the action ("Purge everything", "Purge 9 zones"), focus starts on Cancel, Esc cancels and the explicit shortcut is ⌘⌫ (⇧⌘⏎ in selective purge, where ⌘⌫ edits text).
+- **Removing an account asks for confirmation** and explains that the token is deleted from the device.
+- The purge confirmation works at accessibility text sizes: it scrolls, opens full height and puts the buttons before the long text.
+- **Result notices no longer lie or expire**: icon and color follow the outcome (success, partial, failure), they stay until dismissed and show the app's error message.
+- "Updated just now" instead of "in 0 s"; the timestamp updates by itself.
+- VoiceOver announces the result of every purge path and the bulk progress; on Mac through `NSAccessibility`.
+- Accessible names for search, clear search, hide keyboard, the bulk-purge flame, the account pill and the selective-purge fields; selected, header and expanded/collapsed states exposed.
+- AA contrast: dark text on the orange (7.2:1, white was 2.65:1), darker orange for text in light mode, lighter dimmed greys in dark mode.
+- **Brand colours aligned with the Windows app**: the orange `#F38020` is only a fill and anything on it is near-black `#1A1A1A` (6.56:1), prominent buttons included. Orange text and icons use `#A84C0E` in light mode (≥4.5:1 on every surface; the system tint uses it too) and `#F38020` in dark mode; tertiary grey is `#6B6B6B` / `#A0A0A0`. They are named colours in the asset catalog with Increase Contrast variants.
+- 44 pt touch targets on the account pill, group headers, remove-entry and add buttons.
+- **Persistent purge history** (device-only, never synced): the last 500 purges up to 90 days. Recorded at a single point, so every purge path is included. A History screen in the iPad and Mac sidebar and in iPhone Settings, grouped by day, clearable from Settings. The Mac "Last purge" column now shows real data and sorts by date.
+- The zone list fetches pages in parallel (up to 4 at a time) after the first one.
+- iOS: "Language" opens the app's system settings instead of an in-app picker that needed a relaunch.
+- **iPhone uses the system tab bar** (Zones, History, Settings): each tab keeps its navigation and VoiceOver announces tabs; the bulk-purge flame moved to the Zones header.
+- **The zone list no longer reloads from scratch** on tab or account switches: one list per account for the session, fresh for 5 minutes, then revalidated in the background.
+- Mac: reloading all accounts, or one, no longer switches the active account behind the scenes; each account uses its own token.
+- **Mac: a Purge menu** with Purge Everything… ⌘⌫, Selective Purge… ⇧⌘P, favorites 1–9 with ⌘1…⌘9, Find ⌘F, Reload ⌘R and History ⌘Y. Every item goes through the usual confirmation.
+- **Mac: Settings is a real window** (⌘,) instead of a modal sheet; History has its own window.
+- **Mac: optional menu bar extra** (free, off by default): purge a favorite with confirmation, see the last purge, open the app.
+- Mac: the "connected" indicator is real (`NWPathMonitor`) and turns red when offline; the iPhone Zones header says "Offline".
+- iPad: History and Settings use two columns instead of leaving half the screen empty.
+- **Real Dynamic Type**: sizes follow the system setting live and each size scales with its text style's curve. At accessibility sizes rows go vertical, the header stacks and **zone names and URLs to purge are never truncated**.
+- Performance with many zones: derived lists are computed once per change instead of per row, and search waits 150 ms for a typing pause.
+- **Selective purge**: a multi-line paste on iPhone creates one entry per line (spaces and commas also separate). Each URL or host is checked against the zone before sending, and URLs without a scheme get `https://`. URLs and hosts keep separate lists, the same on Mac and iOS.
+- **Retry what failed**: after a partial selective purge only the failed URLs remain; account and favorites purges offer "Retry N not purged", with each zone's full error.
+- **Bulk purges can be stopped**, and the sheet can no longer be swiped away while running.
+- Reduce Motion is honoured by every remaining animation.
+- Mac: visible focus ring for keyboard navigation on custom segments, cards, switches and buttons.
+- **Token expiry warning**: when the active token expires within 14 days (from Cloudflare's `expires_on`), a banner above the zone list links to creating a new one.
+- Pasting a token that is already saved names the account that has it instead of creating a duplicate.
+- The empty zone list explains that only active zones are shown.
+- Dead code removed (`SelectivePurgeViewModel`, `TotalPurgeViewModel`, `ActionCard`).
+
+### Token and wizard _(pre-upload QA, December 2026)_
+- **A revoked or deleted token gets the right message and a way out.** Cloudflare answers 403 with code 9109 both for a missing permission and for a token that is no longer valid ("Invalid access token"); the zone list said "Your token is missing the required permission: Invalid access token". It now says the token is invalid (the same message as the wizard's 401) and offers **"Enter a new token"** instead of Retry, which replaces that account's token and keeps its label, favorites and history.
+- **Both wizard steps ask for the same permissions**: only Zone · Read and Zone · Cache Purge (step 1 also listed Account · Read and step 2 User Details Read, which the app does not need). "Create token on Cloudflare" opens Cloudflare's token template with both pre-selected.
+- **A token with characters a token can't have** (typed with a non-Latin keyboard, spaces inside) is caught on the device and never sent, with a clear message instead of "Invalid request headers (HTTP 400)".
+
+### Favorites
+- **Removing a favorite now propagates** to your other devices and stays removed: sync used to merge local and remote as a union, so a favorite removed on another device, or while offline, came back. It is now a three-way merge against the previous sync.
+- Changes that fail (no network, no iCloud) are queued and retried, also after relaunching the app.
+- Fast toggling no longer leaves crossed states: one observable source of truth and a serial queue to CloudKit; every screen updates at once.
+- The star in the zone detail shows the real state and can be tapped.
+- Favorites can be reordered with "Move Up" / "Move Down" (context menu and VoiceOver); Undo (⌘Z, shake) after adding or removing one.
+- "Purge all favorites" purges all of them, not only those matching the search.
+- The floating "Purge N favorites" button (compact Mac layout) now asks for confirmation, like every other purge entry point.
+- Sync also runs when the app returns to the foreground and when the iCloud account changes. The CloudKit schema is unchanged, so 1.7.3 keeps syncing.
+
+### Security
+- **Mac: tokens in the data protection keychain** (`kSecUseDataProtectionKeychain`), with an automatic, one-time background migration from the legacy keychain. `AfterFirstUnlockThisDeviceOnly` now applies on Mac too, so tokens don't travel in Time Machine backups or Migration Assistant.
+- **Bounded pinning kill switch**: a `false` in `status.json` expires after 7 days unless reconfirmed, a missing key means pinning on, and the body is capped at 16 KiB. Settings warns when pinning is off.
+- **Visible pinning failures**: a pin rejection shows as a secure connection failure instead of "Action cancelled".
+- No cross-host redirects on API calls; the User-Agent carries the real version.
+- Orphaned tokens are deleted on the first launch after a reinstall; if the keychain can't delete a token, the account is not reported as removed.
+- The token field is no longer marked as a password (iOS no longer offers to save it to iCloud Passwords).
+- Demo mode only exists in Debug builds (or with `FP_SCREENSHOTS`); it uses an in-memory keychain and never touches the real one.
+- Entitlements without `files.user-selected.read-only` or `ubiquity-container-identifiers`; privacy manifest with `1C8F.1`.
+
+### Tools
+- Tests no longer leave property lists in `~/Library/Preferences` (in-memory `UserDefaults`).
+- CI: the SPKI drift check fails archive builds when it cannot verify the pins.
+
 ## [1.7.3] — 2026-07-09 _(hardening after specialist review)_
 
 A robustness pass following a specialist board review (security, correctness, performance, accessibility). The focus is operational security, bulk-purge reliability and favorites sync; the only directly visible changes are accessibility improvements.

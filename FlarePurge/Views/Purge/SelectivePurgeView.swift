@@ -6,11 +6,23 @@ struct SelectivePurgeView: View {
     let zone: Zone
     let onFinished: (SelectivePurgeOutcome) -> Void
 
-    @State private var target: SelectivePurgeViewModel.Target = .urls
-    @State private var entries: [String] = []
+    @State private var model: SelectivePurgeDraft
     @State private var draft: String = ""
     @State private var isSubmitting = false
     @State private var errorMessage: String?
+
+    /// `initialText`: entries to start with (a URL pasted in the zone
+    /// search, R1), validated like anything typed.
+    init(zone: Zone, initialText: String = "", onFinished: @escaping (SelectivePurgeOutcome) -> Void) {
+        self.zone = zone
+        self.onFinished = onFinished
+        var draft = SelectivePurgeDraft(zoneName: zone.name)
+        if !initialText.isEmpty { draft.add(initialText) }
+        self._model = State(initialValue: draft)
+    }
+
+    private var target: SelectivePurgeTarget { model.target }
+    private var entries: [String] { model.entries }
 
     var body: some View {
         #if os(macOS)
@@ -31,13 +43,13 @@ struct SelectivePurgeView: View {
                         MonoTag(text: String(localized: "mac.selective.eyebrow",
                                              defaultValue: "Selective Purge"))
                         Text(zone.name)
-                            .font(.scaled(size: 26, weight: .semibold))
+                            .fpFont(size: 26, weight: .semibold)
                             .tracking(-0.55)
                             .foregroundStyle(FPColor.text)
                             .textSelection(.enabled)
                         Text(String(localized: "mac.selective.subtitle",
                                     defaultValue: "Invalidate specific URLs or hostnames without wiping the whole zone."))
-                            .font(.scaled(size: 13))
+                            .fpFont(size: 13)
                             .foregroundStyle(FPColor.textMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -66,6 +78,11 @@ struct SelectivePurgeView: View {
             }
             .background(FPColor.bg)
 
+            // Cloudflare's rate limit: countdown, resumes on its own.
+            PurgeWaitBanner()
+                .padding(.horizontal, 28)
+                .padding(.vertical, 8)
+
             // Floating action bar
             macActionBar
         }
@@ -79,9 +96,8 @@ struct SelectivePurgeView: View {
                 icon: "link",
                 isActive: target == .urls
             ) {
-                target = .urls
-                entries.removeAll()
-                draft = ""
+                // Each type keeps its own list (U-7).
+                model.target = .urls
                 errorMessage = nil
             }
             segmentButton(
@@ -89,9 +105,8 @@ struct SelectivePurgeView: View {
                 icon: "globe",
                 isActive: target == .hosts
             ) {
-                target = .hosts
-                entries.removeAll()
-                draft = ""
+                // Each type keeps its own list (U-7).
+                model.target = .hosts
                 errorMessage = nil
             }
         }
@@ -108,9 +123,9 @@ struct SelectivePurgeView: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.scaled(size: 12, weight: .medium))
+                    .fpFont(size: 12, weight: .medium)
                 Text(title)
-                    .font(.scaled(size: 13, weight: isActive ? .semibold : .regular))
+                    .fpFont(size: 13, weight: isActive ? .semibold : .regular)
             }
             .foregroundStyle(isActive ? FPColor.text : FPColor.textMuted)
             .frame(maxWidth: .infinity)
@@ -125,7 +140,8 @@ struct SelectivePurgeView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fpFocusRing)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
     private var inputCard: some View {
@@ -135,37 +151,31 @@ struct SelectivePurgeView: View {
                 Spacer()
                 Text(String(localized: "mac.selective.hint",
                             defaultValue: "Enter one per line · press ⌘⏎ to add"))
-                    .font(.scaled(size: 10.5, design: .monospaced))
+                    .fpFont(size: 10.5, design: .monospaced)
                     .foregroundStyle(FPColor.textMuted)
             }
 
             // Input field — explicit placeholder in muted color, no zone.name pre-baked
             HStack(alignment: .center, spacing: 10) {
-                TextField("", text: $draft, axis: .vertical)
+                TextField(text: $draft, prompt: Text(placeholder), axis: .vertical) {
+                    Text(addFieldLabel)
+                }
                     .textFieldStyle(.plain)
-                    .font(.scaled(size: 13, design: .monospaced))
+                    .fpFont(size: 13, design: .monospaced)
                     .foregroundStyle(FPColor.text)
                     .lineLimit(1...5)
                     .onSubmit {
                         addDraft()
-                    }
-                    .overlay(alignment: .leading) {
-                        if draft.isEmpty {
-                            Text(placeholder)
-                                .font(.scaled(size: 13, design: .monospaced))
-                                .foregroundStyle(FPColor.textMutedDim)
-                                .allowsHitTesting(false)
-                        }
                     }
 
                 Button {
                     addDraft()
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.scaled(size: 18))
-                        .foregroundStyle(canAdd ? FPColor.accent : FPColor.textMutedDim)
+                        .fpFont(size: 18)
+                        .foregroundStyle(canAdd ? FPColor.accentText : FPColor.textMutedDim)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fpFocusRing)
                 .disabled(!canAdd)
                 .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityLabel(Text(target == .urls ? "selective.addUrl" : "selective.addHost", bundle: .main))
@@ -179,7 +189,7 @@ struct SelectivePurgeView: View {
             )
 
             Text(target == .urls ? "selective.footerUrls" : "selective.footerHosts", bundle: .main)
-                .font(.scaled(size: 11.5))
+                .fpFont(size: 11.5)
                 .foregroundStyle(FPColor.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -199,43 +209,43 @@ struct SelectivePurgeView: View {
                                      defaultValue: "Queued"),
                         size: 10, color: FPColor.textMutedDim, prefix: nil)
                 Text("\(entries.count)")
-                    .font(.scaled(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(FPColor.accent)
+                    .fpFont(size: 10, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(FPColor.accentText)
                 Spacer()
                 Button {
-                    entries.removeAll()
+                    model.removeAll()
                 } label: {
                     Text(String(localized: "mac.selective.clearAll", defaultValue: "Clear all"))
-                        .font(.scaled(size: 11, weight: .medium))
+                        .fpFont(size: 11, weight: .medium)
                         .foregroundStyle(FPColor.textMuted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fpFocusRing)
             }
 
             VStack(spacing: 0) {
-                ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                ForEach(Array(entries.enumerated()), id: \.element) { index, entry in
                     HStack(spacing: 10) {
                         Image(systemName: target == .urls ? "link" : "globe")
-                            .font(.scaled(size: 11))
-                            .foregroundStyle(FPColor.accent)
+                            .fpFont(size: 11)
+                            .foregroundStyle(FPColor.accentText)
                             .frame(width: 16)
+                            .accessibilityHidden(true)
                         Text(entry)
-                            .font(.scaled(size: 12, design: .monospaced))
+                            .fpFont(size: 12, design: .monospaced)
                             .foregroundStyle(FPColor.text)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .criticalText()
                             .textSelection(.enabled)
                         Spacer()
                         Button {
-                            entries.remove(at: index)
+                            model.remove(entry)
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.scaled(size: 10, weight: .semibold))
+                                .fpFont(size: 10, weight: .semibold)
                                 .foregroundStyle(FPColor.textMuted)
                                 .frame(width: 20, height: 20)
                                 .background(FPColor.panelSoft, in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.fpFocusRing)
                         .accessibilityLabel(Text(String(localized: "a11y.removeEntry",
                                                         defaultValue: "Remove entry")))
                     }
@@ -261,11 +271,11 @@ struct SelectivePurgeView: View {
     private func errorCallout(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.scaled(size: 13))
+                .fpFont(size: 13)
                 .foregroundStyle(FPColor.err)
                 .padding(.top, 1)
             Text(message)
-                .font(.scaled(size: 12))
+                .fpFont(size: 12)
                 .foregroundStyle(FPColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -283,20 +293,20 @@ struct SelectivePurgeView: View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(entries.isEmpty ? FPColor.textMutedDim : FPColor.accent)
+                    .fill(entries.isEmpty ? FPColor.textMutedDim : FPColor.accentText)
                     .frame(width: 7, height: 7)
                 Text(String(
                     format: String(localized: "selective.countToPurge",
                                    defaultValue: "%d to purge"),
                     entries.count
                 ))
-                .font(.scaled(size: 13, weight: .medium))
+                .fpFont(size: 13, weight: .medium)
                 .foregroundStyle(FPColor.text)
             }
             Spacer()
             Button { onFinished(.cancelled) } label: {
                 Text("action.cancel", bundle: .main)
-                    .font(.scaled(size: 12, weight: .medium))
+                    .fpFont(size: 12, weight: .medium)
                     .foregroundStyle(FPColor.text)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -305,7 +315,7 @@ struct SelectivePurgeView: View {
                             .strokeBorder(FPColor.border, lineWidth: 1)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fpFocusRing)
             .keyboardShortcut(.cancelAction)
 
             Button {
@@ -315,15 +325,15 @@ struct SelectivePurgeView: View {
                     if isSubmitting {
                         ProgressView()
                             .controlSize(.mini)
-                            .tint(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                            .tint(FPColor.onAccent)
                     } else {
                         Image(systemName: "flame.fill")
-                            .font(.scaled(size: 11, weight: .semibold))
+                            .fpFont(size: 11, weight: .semibold)
                     }
                     Text("zoneDetail.purgeSelective.cta", bundle: .main)
                 }
-                .font(.scaled(size: 13, weight: .semibold))
-                .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                .fpFont(size: 13, weight: .semibold)
+                .foregroundStyle(FPColor.onAccent)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -334,9 +344,11 @@ struct SelectivePurgeView: View {
                 .shadow(color: FPColor.accent.opacity(0.22), radius: 8, x: 0, y: 4)
                 .opacity((entries.isEmpty || isSubmitting) ? 0.5 : 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.fpFocusRing)
             .disabled(entries.isEmpty || isSubmitting)
-            .keyboardShortcut(.defaultAction)
+            // Not the default action (Return adds lines in the field): an
+            // explicit ⇧⌘⏎, since ⌘⌫ would clash with text editing (U-2).
+            .keyboardShortcut(.return, modifiers: [.command, .shift])
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 14)
@@ -368,15 +380,15 @@ struct SelectivePurgeView: View {
                     zoneHeaderCardIOS
                         .padding(.horizontal, 16)
 
-                    // Segmented picker (URLs / Hosts only — Tags/Prefix are Enterprise)
+                    // Segmented picker: URLs / hostnames.
                     segmentedPickerIOS
                         .padding(.horizontal, 16)
 
                     Text(String(
                         localized: "ios.selective.hint",
-                        defaultValue: "Paste up to 30 URLs. We batch automatically if more."
+                        defaultValue: "Paste up to 100 URLs. We batch automatically if more."
                     ))
-                    .font(.scaled(size: 13))
+                    .fpFont(size: 13)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 20)
                     .fixedSize(horizontal: false, vertical: true)
@@ -388,12 +400,12 @@ struct SelectivePurgeView: View {
                     // Counter
                     HStack(spacing: 6) {
                         Text("\(entries.count)")
-                            .font(.scaled(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(FPColor.iOS.accent)
+                            .fpFont(size: 13, weight: .semibold, design: .monospaced)
+                            .foregroundStyle(FPColor.iOS.accentText)
                         Text(target == .urls
                             ? String(localized: "selective.tagUrls", defaultValue: "URLs")
                             : String(localized: "selective.tagHosts", defaultValue: "Hosts"))
-                            .font(.scaled(size: 13, design: .monospaced))
+                            .fpFont(size: 13, design: .monospaced)
                             .foregroundStyle(.secondary)
                         Text("·").foregroundStyle(.tertiary)
                         Text(String(
@@ -401,9 +413,9 @@ struct SelectivePurgeView: View {
                                 localized: "ios.selective.remaining",
                                 defaultValue: "%lld remaining in this batch"
                             ),
-                            max(0, 30 - entries.count)
+                            SelectivePurgeDraft.remainingInBatch(count: entries.count)
                         ))
-                        .font(.scaled(size: 13, design: .monospaced))
+                        .fpFont(size: 13, design: .monospaced)
                         .foregroundStyle(.secondary)
                         Spacer()
                     }
@@ -414,7 +426,7 @@ struct SelectivePurgeView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(FPColor.iOS.red)
                             Text(errorMessage)
-                                .font(.scaled(size: 13))
+                                .fpFont(size: 13)
                                 .foregroundStyle(.primary)
                         }
                         .padding(12)
@@ -426,6 +438,9 @@ struct SelectivePurgeView: View {
                         )
                         .padding(.horizontal, 16)
                     }
+
+                    PurgeWaitBanner()
+                        .padding(.horizontal, 16)
 
                     Color.clear.frame(height: 24)
                 }
@@ -474,15 +489,14 @@ struct SelectivePurgeView: View {
             IOSGlobeIcon(size: 42, color: zone.isActive ? FPColor.iOS.green : FPColor.iOS.mutedDim)
             VStack(alignment: .leading, spacing: 3) {
                 Text(zone.name)
-                    .font(.scaled(size: 17, weight: .bold))
+                    .fpFont(size: 17, weight: .bold)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .criticalText()
                 if let accountName = zone.accountName {
                     Text(accountName)
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .axLineLimit()
                         .truncationMode(.middle)
                 }
             }
@@ -503,8 +517,10 @@ struct SelectivePurgeView: View {
     @ViewBuilder
     private var segmentedPickerIOS: some View {
         HStack(spacing: 0) {
-            segmentIOS(title: "URLs", isActive: target == .urls) { target = .urls }
-            segmentIOS(title: "Hosts", isActive: target == .hosts) { target = .hosts }
+            segmentIOS(title: String(localized: "selective.tagUrls", defaultValue: "URLs"),
+                       isActive: target == .urls) { model.target = .urls; errorMessage = nil }
+            segmentIOS(title: String(localized: "selective.tagHosts", defaultValue: "Hostnames"),
+                       isActive: target == .hosts) { model.target = .hosts; errorMessage = nil }
         }
         .padding(4)
         .background(FPColor.iOS.card, in: RoundedRectangle(cornerRadius: 14))
@@ -518,7 +534,7 @@ struct SelectivePurgeView: View {
     private func segmentIOS(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.scaled(size: 15, weight: isActive ? .bold : .medium))
+                .fpFont(size: 15, weight: isActive ? .bold : .medium)
                 .foregroundStyle(isActive ? AnyShapeStyle(FPColor.iOS.text) : AnyShapeStyle(FPColor.iOS.muted))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -530,37 +546,41 @@ struct SelectivePurgeView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .strokeBorder(isActive ? FPColor.iOS.border : Color.clear, lineWidth: 1)
                 )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fpFocusRing)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
     @ViewBuilder
     private var numberedEntriesList: some View {
         VStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+            ForEach(Array(entries.enumerated()), id: \.element) { index, entry in
                 HStack(spacing: 10) {
                     Text(String(format: "%02d", index + 1))
-                        .font(.scaled(size: 12, weight: .medium, design: .monospaced))
+                        .fpFont(size: 12, weight: .medium, design: .monospaced)
                         .foregroundStyle(FPColor.iOS.mutedDim)
                         .frame(width: 22, alignment: .trailing)
                     Text(entry)
-                        .font(.scaled(size: 13, design: .monospaced))
+                        .fpFont(size: 13, design: .monospaced)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .criticalText()
                         .textSelection(.enabled)
                     Spacer(minLength: 6)
                     Button {
-                        entries.remove(at: index)
+                        model.remove(entry)
                         Haptic.lightSelection.play()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.scaled(size: 11, weight: .bold))
+                            .fpFont(size: 11, weight: .bold)
                             .foregroundStyle(FPColor.iOS.muted)
                             .frame(width: 24, height: 24)
                             .background(FPColor.iOS.cardSoft, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.fpFocusRing)
                     .accessibilityLabel(Text(String(localized: "a11y.removeEntry",
                                                     defaultValue: "Remove entry")))
                 }
@@ -577,39 +597,39 @@ struct SelectivePurgeView: View {
             // New input row with pulsing + button
             HStack(spacing: 10) {
                 Text(String(format: "%02d", entries.count + 1))
-                    .font(.scaled(size: 12, weight: .medium, design: .monospaced))
+                    .fpFont(size: 12, weight: .medium, design: .monospaced)
                     .foregroundStyle(FPColor.iOS.mutedDim)
                     .frame(width: 22, alignment: .trailing)
-                TextField("", text: $draft)
+                // Vertical axis: a multi-line paste keeps its line breaks
+                // (a one-line field turned them into spaces), U-6.
+                TextField(text: $draft, prompt: Text(placeholder), axis: .vertical) {
+                    Text(target == .urls ? "selective.addUrl" : "selective.addHost", bundle: .main)
+                }
+                    .lineLimit(1...6)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
-                    .font(.scaled(size: 13, design: .monospaced))
+                    .fpFont(size: 13, design: .monospaced)
                     .foregroundStyle(.primary)
-                    .overlay(alignment: .leading) {
-                        if draft.isEmpty {
-                            Text(placeholder)
-                                .font(.scaled(size: 13, design: .monospaced))
-                                .foregroundStyle(FPColor.iOS.mutedDim)
-                                .allowsHitTesting(false)
-                        }
-                    }
                     .onSubmit { addDraft() }
                 Button {
                     addDraft()
                 } label: {
                     Image(systemName: "plus")
-                        .font(.scaled(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
+                        .fpFont(size: 13, weight: .bold)
+                        .foregroundStyle(canAddIOS ? FPColor.onAccent : FPColor.iOS.card)
                         .frame(width: 24, height: 24)
                         .background(
                             canAddIOS ? FPColor.iOS.accent : FPColor.iOS.mutedDim,
                             in: Circle()
                         )
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.fpFocusRing)
                 .disabled(!canAddIOS)
+                .accessibilityLabel(Text(target == .urls ? "selective.addUrl" : "selective.addHost", bundle: .main))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -632,22 +652,39 @@ struct SelectivePurgeView: View {
             : "sub.\(zone.name)"
     }
 
+    /// Adds what was typed or pasted: one entry per line, space or comma.
+    /// Entries outside the zone are not added and are named in the error
+    /// callout, before anything is sent (U-6).
     private func addDraft() {
-        // The hint invites pasting one entry per line ("Paste up to 30 URLs. We
-        // batch automatically if more."). Split on newlines so a multi-line
-        // paste becomes many entries instead of one malformed entry with
-        // embedded newlines (which the API would reject). purgeURLs chunks at
-        // 30 server-side, so more than 30 is fine.
-        let parts = draft
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        guard !parts.isEmpty else { return }
-        // Append in order, skipping duplicates already in the list.
-        for part in parts where !entries.contains(part) {
-            entries.append(part)
+        let rejected = model.add(draft)
+        if rejected.isEmpty {
+            draft = ""
+            errorMessage = nil
+        } else {
+            // Leave only the rejected entries in the field so they can be fixed.
+            draft = rejected.map(\.entry).joined(separator: "\n")
+            errorMessage = String(
+                format: String(localized: "selective.rejected",
+                               defaultValue: "Not added, they don't belong to %1$@: %2$@"),
+                zone.name, rejected.map(\.entry).joined(separator: ", ")
+            )
+            // Say where a URL from another zone belongs (R1), matched on the
+            // loaded zone names; nothing is sent.
+            let zones = appState.activeZoneList?.allZones ?? []
+            if let other = rejected.lazy.compactMap({ rejection -> (String, Zone)? in
+                guard case .notInZone(let entry) = rejection,
+                      let match = ZoneLookup.zone(for: entry, in: zones), match.id != zone.id else { return nil }
+                return (entry, match)
+            }).first {
+                errorMessage = (errorMessage ?? "") + " " + String(
+                    format: String(localized: "selective.otherZone",
+                                   defaultValue: "%1$@ belongs to the zone %2$@: purge it from there."),
+                    other.0, other.1.name
+                )
+            }
+            Haptic.warning.play()
+            Announcer.announce(errorMessage ?? "")
         }
-        draft = ""
     }
 
     private func submit() async {
@@ -657,25 +694,44 @@ struct SelectivePurgeView: View {
         do {
             switch target {
             case .urls:
-                let batch = try await appState.cacheService.purgeURLs(zoneID: zone.id, urls: entries)
+                let sent = entries
+                let batch = try await appState.cacheService.purgeURLs(zoneID: zone.id, urls: sent)
                 if batch.isFullSuccess {
                     Haptic.success.play()
-                    onFinished(.success(purgeID: batch.firstPurgeID ?? "", count: entries.count))
+                    onFinished(.success(purgeID: batch.firstPurgeID ?? "", count: sent.count))
+                } else if batch.chunks.contains(where: { $0.failure == .cancelled }) {
+                    // The user stopped the wait on the rate limit: keep what
+                    // wasn't sent, so purging again sends exactly that.
+                    model.keepOnlyFailures(of: batch, sent: sent)
+                    errorMessage = String(
+                        format: String(localized: "selective.stoppedRetry",
+                                       defaultValue: "Stopped. %lld URLs were not purged and are still in the list: purge again to send them."),
+                        entries.count
+                    )
+                    Announcer.announce(errorMessage ?? "")
                 } else if batch.successCount > 0 {
+                    // Keep only what failed, so the purge button retries it (U-8).
+                    model.keepOnlyFailures(of: batch, sent: sent)
                     errorMessage = String(
                         format: String(
                             localized: "selective.partialFailure",
-                            defaultValue: "%d of %d batches purged; %d failed. Retry the failures."
+                            defaultValue: "%1$lld of %2$lld batches purged; %3$lld failed."
                         ),
                         batch.successCount, batch.chunks.count, batch.failureCount
+                    ) + " " + String(
+                        format: String(localized: "selective.retryHint",
+                                       defaultValue: "Only the %lld URLs that failed are left: purge again to retry."),
+                        entries.count
                     )
                     if let failure = batch.firstFailure {
                         ErrorDisplay.log(failure, operation: "purge.selective.submit.partial")
                     }
                     Haptic.warning.play()
+                    Announcer.announce(errorMessage ?? "")
                 } else if let failure = batch.firstFailure {
                     errorMessage = ErrorDisplay.userMessage(for: failure, operation: "purge.selective.submit")
                     Haptic.error.play()
+                    Announcer.announce(errorMessage ?? "")
                 }
             case .hosts:
                 let result = try await appState.cacheService.purgeHosts(zoneID: zone.id, hosts: entries)
@@ -685,6 +741,7 @@ struct SelectivePurgeView: View {
         } catch {
             errorMessage = ErrorDisplay.userMessage(for: error, operation: "purge.selective.submit")
             Haptic.error.play()
+            Announcer.announce(errorMessage ?? "")
         }
     }
 }

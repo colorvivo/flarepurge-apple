@@ -1,11 +1,25 @@
 import SwiftUI
+import EditionKit
 
 /// Single row in the permissions card — ✓ circle + mono permission name + description.
 /// Port of `PermissionRow` in `project/handoff/mac-mock5.jsx`.
 struct PermissionRow: View {
     let name: String
-    let description: LocalizedStringResource
+    let description: Text
     var granted: Bool = true
+
+    init(name: String, description: LocalizedStringResource, granted: Bool = true) {
+        self.name = name
+        self.description = Text(description)
+        self.granted = granted
+    }
+
+    /// For a description that is already localized (from the edition).
+    init(name: String, localizedDescription: String, granted: Bool = true) {
+        self.name = name
+        self.description = Text(verbatim: localizedDescription)
+        self.granted = granted
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -14,15 +28,15 @@ struct PermissionRow: View {
                     .fill((granted ? FPColor.ok : FPColor.textMutedDim).opacity(0.13))
                     .frame(width: 18, height: 18)
                 Image(systemName: granted ? "checkmark" : "minus")
-                    .font(.scaled(size: 10, weight: .bold))
+                    .fpFont(size: 10, weight: .bold)
                     .foregroundStyle(granted ? FPColor.ok : FPColor.textMutedDim)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.scaled(size: 12.5, design: .monospaced))
+                    .fpFont(size: 12.5, design: .monospaced)
                     .foregroundStyle(FPColor.text)
-                Text(description)
-                    .font(.scaled(size: 11))
+                description
+                    .fpFont(size: 11)
                     .foregroundStyle(FPColor.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -36,6 +50,9 @@ struct PermissionRow: View {
 /// Full permission card: title label + 3 rows + "Minimum privilege" callout.
 /// Port of the right column in `mac-mock5.jsx`.
 struct PermissionCard: View {
+    /// Extra permissions of the linked edition (empty in the free one).
+    @Environment(\.extraTokenPermissions) private var extraPermissions
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MonoTag(text: String(localized: "mac.perm.required",
@@ -49,9 +66,11 @@ struct PermissionCard: View {
                 Divider().background(FPColor.borderSoft)
                 PermissionRow(name: "Zone · Cache Purge",
                               description: "mac.perm.cachePurge.desc")
-                Divider().background(FPColor.borderSoft)
-                PermissionRow(name: "Account · Read",
-                              description: "mac.perm.accountRead.desc")
+                ForEach(extraPermissions) { permission in
+                    Divider().background(FPColor.borderSoft)
+                    PermissionRow(name: permission.name,
+                                  localizedDescription: permission.purpose)
+                }
             }
             .padding(4)
             .background(FPColor.panel)
@@ -69,10 +88,10 @@ struct PermissionCard: View {
     private var minimumPrivilegeCallout: some View {
         HStack(alignment: .top, spacing: 6) {
             Text(String(localized: "mac.perm.minimum.label", defaultValue: "Minimum privilege."))
-                .font(.scaled(size: 11.5, weight: .semibold))
+                .fpFont(size: 11.5, weight: .semibold)
                 .foregroundStyle(FPColor.ok)
             Text("mac.perm.minimum", bundle: .main)
-                .font(.scaled(size: 11.5))
+                .fpFont(size: 11.5)
                 .foregroundStyle(FPColor.textDim)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)

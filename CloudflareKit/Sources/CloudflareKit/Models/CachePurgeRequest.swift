@@ -47,7 +47,7 @@ public struct CachePurgeResult: Decodable, Sendable, Equatable {
 
 /// Outcome of a `purgeURLs` call, which may fan out into multiple chunked
 /// requests when the caller passes more URLs than Cloudflare accepts per
-/// request (30). Each chunk is attempted independently; callers can inspect
+/// request (`PurgeLimits.maxItemsPerRequest`). Callers can inspect
 /// `successCount` / `failureCount` to decide whether to treat the operation
 /// as fully successful, partially successful, or failed.
 public struct CachePurgeBatchResult: Sendable, Equatable {

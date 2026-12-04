@@ -14,6 +14,12 @@ enum ErrorDisplay {
     /// Logs `error` and returns a safe, localized user-facing message.
     static func userMessage(for error: Error, operation: StaticString) -> String {
         log(error, operation: operation)
+        return message(for: error)
+    }
+
+    /// The localized user-facing message, without logging (for callers that
+    /// store it, like the purge history; the purging screen logs it).
+    static func message(for error: Error) -> String {
         if let cfError = error as? CloudflareAPIError {
             return String(localized: cfError.userMessage)
         }

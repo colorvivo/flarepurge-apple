@@ -30,11 +30,11 @@ struct PurgeActionCard: View {
                 iconTile
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.scaled(size: 14, weight: .semibold))
+                        .fpFont(size: 14, weight: .semibold)
                         .tracking(-0.14)
                         .foregroundStyle(FPColor.text)
                     Text(subtitle)
-                        .font(.scaled(size: 12))
+                        .fpFont(size: 12)
                         .foregroundStyle(FPColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -49,9 +49,9 @@ struct PurgeActionCard: View {
                 RoundedRectangle(cornerRadius: FPRadius.lg, style: .continuous)
                     .strokeBorder(isHovering ? FPColor.accent.opacity(0.4) : FPColor.border, lineWidth: 1)
             )
-            .animation(.easeOut(duration: 0.15), value: isHovering)
+            .fpAnimation(.easeOut(duration: 0.15), value: isHovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fpFocusRing(cornerRadius: 12))
         .onHover { isHovering = $0 }
         .disabled(isRunning)
     }
@@ -64,8 +64,8 @@ struct PurgeActionCard: View {
             RoundedRectangle(cornerRadius: FPRadius.lg, style: .continuous)
                 .strokeBorder(variant == .primary ? FPColor.accent.opacity(0.25) : FPColor.border, lineWidth: 1)
             Image(systemName: icon)
-                .font(.scaled(size: 18, weight: variant == .primary ? .semibold : .regular))
-                .foregroundStyle(variant == .primary ? FPColor.accent : FPColor.textMuted)
+                .fpFont(size: 18, weight: variant == .primary ? .semibold : .regular)
+                .foregroundStyle(variant == .primary ? FPColor.accentText : FPColor.textMuted)
         }
         .frame(width: 40, height: 40)
     }
@@ -78,15 +78,15 @@ struct PurgeActionCard: View {
                 if isRunning {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+                        .tint(FPColor.onAccent)
                 } else {
                     Image(systemName: "flame.fill")
-                        .font(.scaled(size: 11, weight: .semibold))
+                        .fpFont(size: 11, weight: .semibold)
                 }
                 Text(ctaLabel)
             }
-            .font(.scaled(size: 13, weight: .semibold))
-            .foregroundStyle(Color(red: 0x12/255, green: 0x0A/255, blue: 0))
+            .fpFont(size: 13, weight: .semibold)
+            .foregroundStyle(FPColor.onAccent)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background(FPColor.accent, in: RoundedRectangle(cornerRadius: FPRadius.md, style: .continuous))
@@ -101,7 +101,7 @@ struct PurgeActionCard: View {
                 Text(ctaLabel)
                 Text("→").foregroundStyle(FPColor.textMuted)
             }
-            .font(.scaled(size: 12, weight: .medium))
+            .fpFont(size: 12, weight: .medium)
             .foregroundStyle(FPColor.text)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)

@@ -2080,6 +2080,268 @@
           }
         }
       }
+    },
+    "token.format.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصق رمز API الخاص بك من Cloudflare."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enganxa el teu token d'API de Cloudflare."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge dein Cloudflare-API-Token ein."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Επικόλλησε το token API του Cloudflare."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste your Cloudflare API token."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega tu token de API de Cloudflare."
+          }
+        },
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega tu token de API de Cloudflare."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collez votre jeton d'API Cloudflare."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הדבק את טוקן ה-API של Cloudflare."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illeszd be a Cloudflare API-tokenedet."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incolla il tuo token API di Cloudflare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare の API トークンを貼り付けてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare API 토큰을 붙여 넣으세요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lim inn Cloudflare API-tokenet ditt."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plak je Cloudflare-API-token."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wklej swój token API Cloudflare."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cola o teu token de API da Cloudflare."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipește tokenul tău API Cloudflare."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klistra in din API-token från Cloudflare."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วาง API token ของ Cloudflare"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请粘贴你的 Cloudflare API 令牌。"
+          }
+        }
+      }
+    },
+    "token.format.invalidCharacters": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا ليس رمز API من Cloudflare: يتكوّن الرمز من أحرف لاتينية وأرقام ورموز مثل - أو _ فقط، ومن دون مسافات. انسخه مجددًا من Cloudflare والصقه هنا."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Això no és un token d'API de Cloudflare: un token només té lletres llatines, xifres i símbols com - o _, sense espais. Torna'l a copiar de Cloudflare i enganxa'l aquí."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist kein Cloudflare-API-Token: Ein Token enthält nur lateinische Buchstaben, Ziffern und Zeichen wie - oder _, ohne Leerzeichen. Kopiere es erneut aus Cloudflare und füge es hier ein."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτό δεν είναι token API του Cloudflare: ένα token έχει μόνο λατινικά γράμματα, ψηφία και σύμβολα όπως - ή _, χωρίς κενά. Αντίγραψέ το ξανά από το Cloudflare και επικόλλησέ το εδώ."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That is not a Cloudflare API token: a token only has Latin letters, digits and symbols such as - or _, with no spaces. Copy it again from Cloudflare and paste it here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eso no es un token de API de Cloudflare: un token solo lleva letras latinas, números y símbolos como - o _, sin espacios. Cópialo de nuevo en Cloudflare y pégalo aquí."
+          }
+        },
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eso no es un token de API de Cloudflare: un token solo lleva letras latinas, números y símbolos como - o _, sin espacios. Cópialo de nuevo en Cloudflare y pégalo aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce n'est pas un jeton d'API Cloudflare : un jeton ne contient que des lettres latines, des chiffres et des symboles comme - ou _, sans espaces. Copiez-le à nouveau depuis Cloudflare et collez-le ici."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה לא טוקן API של Cloudflare: טוקן מכיל רק אותיות לטיניות, ספרות וסימנים כמו - או _, בלי רווחים. העתק אותו שוב מ-Cloudflare והדבק אותו כאן."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ez nem Cloudflare API-token: a token csak latin betűket, számjegyeket és olyan jeleket tartalmaz, mint a - vagy a _, szóköz nélkül. Másold ki újra a Cloudflare-ből, és illeszd be ide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo non è un token API di Cloudflare: un token contiene solo lettere latine, cifre e simboli come - o _, senza spazi. Copialo di nuovo da Cloudflare e incollalo qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは Cloudflare の API トークンではありません。トークンに含まれるのは半角英字、数字、- や _ などの記号だけで、スペースは入りません。Cloudflare からもう一度コピーしてここに貼り付けてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare API 토큰이 아닙니다. 토큰은 영문자, 숫자, - 또는 _ 같은 기호로만 이루어지며 공백이 없습니다. Cloudflare에서 다시 복사해 여기에 붙여 넣으세요."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dette er ikke et Cloudflare API-token: et token har bare latinske bokstaver, sifre og tegn som - eller _, uten mellomrom. Kopier det på nytt fra Cloudflare og lim det inn her."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is geen Cloudflare-API-token: een token bevat alleen Latijnse letters, cijfers en tekens zoals - of _, zonder spaties. Kopieer het opnieuw uit Cloudflare en plak het hier."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To nie jest token API Cloudflare: token zawiera tylko litery łacińskie, cyfry i znaki takie jak - lub _, bez spacji. Skopiuj go ponownie z Cloudflare i wklej tutaj."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isto não é um token de API da Cloudflare: um token só tem letras latinas, algarismos e símbolos como - ou _, sem espaços. Copia-o de novo na Cloudflare e cola-o aqui."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta nu este un token API Cloudflare: un token are doar litere latine, cifre și simboluri precum - sau _, fără spații. Copiază-l din nou din Cloudflare și lipește-l aici."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det här är ingen API-token från Cloudflare: en token har bara latinska bokstäver, siffror och tecken som - eller _, utan mellanslag. Kopiera den igen från Cloudflare och klistra in den här."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นี่ไม่ใช่ API token ของ Cloudflare โทเค็นมีเฉพาะตัวอักษรละติน ตัวเลข และสัญลักษณ์อย่าง - หรือ _ โดยไม่มีช่องว่าง คัดลอกจาก Cloudflare อีกครั้งแล้ววางที่นี่"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 Cloudflare API 令牌：令牌只包含拉丁字母、数字和 - 或 _ 等符号，没有空格。请从 Cloudflare 重新复制并粘贴到这里。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

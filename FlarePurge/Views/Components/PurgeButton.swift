@@ -34,7 +34,7 @@ struct PurgeButton: View {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: isDestructive ? "flame.fill" : "target")
                     .font(size == .large ? .title2 : .body)
-                    .foregroundStyle(isDestructive ? FPColor.accent : Color.accentColor)
+                    .foregroundStyle(FPColor.accentText)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(size == .large ? .headline : .subheadline.weight(.semibold))

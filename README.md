@@ -42,13 +42,14 @@ No analytics, no tracking, no third-party SDKs. Outbound requests go only to `ap
 
 ## Security
 
-- API tokens stored only in the **Keychain** and never synced to iCloud (no setting to
-  sync them). On iPhone and iPad they are device-only (`AfterFirstUnlockThisDeviceOnly`).
+- API tokens stored only in the **Keychain** (data protection keychain, also on macOS),
+  device-only (`AfterFirstUnlockThisDeviceOnly`) and never synced to iCloud.
 - **Certificate pinning** (SPKI SHA-256) against `api.cloudflare.com`, with a remote
-  kill switch for CA emergencies.
+  kill switch for CA emergencies whose "off" state expires after 7 days and is shown in
+  Settings.
 - No app lock: the app relies on your device's own lock screen.
-- Use a scoped **Cloudflare API token** with only *Zone · Read* and *Cache Purge*
-  permissions — never your Global API Key.
+- Use a scoped **Cloudflare API token** with only *Zone · Read* and *Zone · Cache Purge*
+  — never your Global API Key. The token wizard opens Cloudflare with both pre-selected.
 
 See [SECURITY.md](SECURITY.md) for the full scope and how to report a vulnerability.
 
@@ -60,14 +61,21 @@ See [SECURITY.md](SECURITY.md) for the full scope and how to report a vulnerabil
   HTTP clients.
 - **CloudflareKit** — a local Swift Package (`CloudflareKit/`) with the API client,
   typed errors, Keychain, and the zone/cache services.
+- **EditionKit** and **EditionStub** — two small local packages. `EditionKit` defines
+  the extension points of the app (settings and menu bar sections, extra token
+  permissions, the price line in About); `EditionStub` is the free edition that fills
+  them with nothing. See [FlarePurge Pro](#flarepurge-pro).
 - Tests: XCTest + `MockURLProtocol`.
 
 ## Project layout
 
 ```
 flarepurge-apple/
-├── project.yml            # XcodeGen project spec (the .xcodeproj is generated)
+├── project.yml            # XcodeGen entry point (the .xcodeproj is generated)
+├── project.base.yml       # The shared XcodeGen spec, included by project.yml
 ├── CloudflareKit/         # Local Swift Package — API client, models, services
+├── EditionKit/            # Local Swift Package — the edition extension points
+├── EditionStub/           # Local Swift Package — the free edition (module `Edition`)
 ├── FlarePurge/            # The SwiftUI app (iOS + macOS)
 ├── FlarePurgeTests/       # Unit tests
 └── FlarePurgeUITests/     # UI tests
@@ -85,8 +93,10 @@ cd flarepurge-apple
 # Generate the Xcode project from project.yml
 xcodegen generate
 
-# Build & test CloudflareKit in isolation
-cd CloudflareKit && swift test && cd ..
+# Build & test the local packages in isolation
+(cd CloudflareKit && swift test)
+(cd EditionKit && swift test)
+(cd EditionStub && swift test)
 
 # Or open the app in Xcode
 open FlarePurge.xcodeproj
@@ -94,6 +104,31 @@ open FlarePurge.xcodeproj
 
 Signing uses automatic code signing; set your own Development Team in Xcode (the
 committed `DEVELOPMENT_TEAM` is Color Vivo's and is only used for official builds).
+Debug builds declare a keychain access group, because tokens live in the data
+protection keychain; on macOS that needs a signing team, otherwise Keychain calls fail
+with `-34018`.
+
+## FlarePurge Pro
+
+This repository is the **free edition** of FlarePurge, and it is complete: multi-account,
+full and selective purge (URL and host), bulk purge, favorites and history all live here,
+under the MIT license, with no limits and no nagging.
+
+The builds on the App Store, Google Play and the Microsoft Store also offer
+**FlarePurge Pro**, an optional subscription with a free trial that adds read-only extras
+such as purge by cache tag and prefix, purge templates, scheduled purges, cache analytics,
+notifications, widgets and shortcuts, and CSV export. Pro uses the same API token with a
+few extra *read* permissions; it never asks for write access beyond Cache Purge.
+
+Pro is developed in a separate, proprietary module that is **not** part of this repository.
+Here it is replaced by a small stub, so this code builds the free app exactly as published,
+with no purchase code, no store SDKs and no Pro features. Pro follows the same rules as the
+rest of the app: no analytics, no tracking, and network traffic only to `api.cloudflare.com`
+(same certificate pinning) and to the platform's own store for the subscription.
+
+Contributions to this repository are accepted under the MIT license and may also ship in
+the store builds. "FlarePurge" and its logo are not covered by the MIT license: forks must
+use a different name and icon.
 
 ## Contributing
 

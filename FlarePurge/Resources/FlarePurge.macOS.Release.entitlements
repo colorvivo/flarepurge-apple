@@ -6,6 +6,9 @@
     <array>
         <string>$(TeamIdentifierPrefix)group.com.colorvivo.flarepurge</string>
     </array>
+    <!-- Default keychain group for new items (first entry). Kept on purpose:
+         removing it would move the default group on iOS and strand existing
+         tokens. Accepted risk, recorded in the internal security log (audit 2026-12, B-02). -->
     <key>keychain-access-groups</key>
     <array>
         <string>$(AppIdentifierPrefix)com.colorvivo.flarepurge.shared</string>
@@ -18,15 +21,9 @@
     <array>
         <string>CloudKit</string>
     </array>
-    <key>com.apple.developer.ubiquity-container-identifiers</key>
-    <array>
-        <string>iCloud.com.colorvivo.flarepurge</string>
-    </array>
     <key>com.apple.security.app-sandbox</key>
     <true/>
     <key>com.apple.security.network.client</key>
-    <true/>
-    <key>com.apple.security.files.user-selected.read-only</key>
     <true/>
 </dict>
 </plist>

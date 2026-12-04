@@ -1,4 +1,5 @@
 import SwiftUI
+import EditionKit
 #if canImport(AppKit)
 import AppKit
 #endif
@@ -6,12 +7,15 @@ import AppKit
 @main
 struct FlarePurgeApp: App {
     @State private var appState = AppState()
-    @State private var showSettings = false
 
     @AppStorage("flarepurge.colorScheme", store: UserDefaults(suiteName: Constants.Storage.preferencesSuiteName))
     private var colorSchemeRaw: String = "system"
 
     #if os(macOS)
+    @AppStorage(MenuBarExtraContent<EmptyView>.defaultsKey,
+                store: UserDefaults(suiteName: Constants.Storage.preferencesSuiteName))
+    private var menuBarExtraEnabled: Bool = false
+
     // Wire an NSApplicationDelegate so we can set NSApp.appearance during
     // applicationWillFinishLaunching — that runs BEFORE any window is
     // created, which SwiftUI's .preferredColorScheme cannot guarantee on
@@ -22,20 +26,14 @@ struct FlarePurgeApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        WindowGroup {
+        WindowGroup(id: MainWindow.id) {
             ContentView()
                 .environment(appState)
-                .environment(\.openSettingsAction, { showSettings = true })
-                .tint(Color("CloudflareOrange"))
+                .modifier(SettingsOpener())
+                .tint(FPColor.accentText)
                 .adaptiveLayout()
                 .preferredColorScheme(resolvedColorScheme)
                 .frame(minWidth: 520, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
-                .sheet(isPresented: $showSettings) {
-                    PreferencesView()
-                        .environment(appState)
-                        .tint(Color("CloudflareOrange"))
-                        .preferredColorScheme(resolvedColorScheme)
-                }
         }
         .defaultSize(width: 960, height: 680)
         .windowResizability(.contentMinSize)
@@ -47,25 +45,48 @@ struct FlarePurgeApp: App {
             CommandGroup(replacing: .appInfo) {
                 AboutMenuItem()
             }
-            // Replace the default "Settings…" item with a Button that drives
-            // the modal sheet. Using a plain Button (not a SettingsLink)
-            // avoids the duplicate-menu-entry glitch SwiftUI produces when a
-            // `Settings { }` scene is also declared.
-            CommandGroup(replacing: .appSettings) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Text("settings.title", bundle: .main)
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
+            PurgeCommands(appState: appState)
         }
+
+        // A real Settings window (U-14): ⌘, opens it, it stays open next
+        // to the main window, and it doesn't block the app like the sheet did.
+        Settings {
+            PreferencesView()
+                .environment(appState)
+                .tint(FPColor.accentText)
+                .preferredColorScheme(resolvedColorScheme)
+        }
+
+        // Purge history window (⌘Y in the Purge menu).
+        Window(Text("history.title", bundle: .main), id: HistoryWindow.id) {
+            NavigationStack {
+                PurgeHistoryView()
+            }
+            .environment(appState)
+            .tint(FPColor.accentText)
+            .preferredColorScheme(resolvedColorScheme)
+            .frame(minWidth: 420, minHeight: 360)
+        }
+        .defaultSize(width: 520, height: 600)
+
+        // Free menu bar extra, off by default (Settings › General).
+        MenuBarExtra(isInserted: $menuBarExtraEnabled) {
+            MenuBarExtraContent {
+                // Extension point of the linked edition (empty in the free one).
+                ContributionList(appState.edition.contributions(for: .menuBarSections))
+            }
+            .environment(appState)
+        } label: {
+            Image(systemName: "flame.fill")
+                .accessibilityLabel(Text("app.name", bundle: .main))
+        }
+        .menuBarExtraStyle(.menu)
 
         // The About window. SwiftUI Window (singleton, not WindowGroup)
         // only materialises when openWindow(id:) is called, so it doesn't
         // affect launch.
         Window(Text("about.menuTitle", bundle: .main), id: "flarepurge-about") {
-            CustomAboutView()
+            CustomAboutView(priceLabel: appState.edition.aboutPriceLabel())
                 .preferredColorScheme(resolvedColorScheme)
         }
         .windowResizability(.contentSize)
@@ -74,7 +95,7 @@ struct FlarePurgeApp: App {
         WindowGroup {
             ContentView()
                 .environment(appState)
-                .tint(Color("CloudflareOrange"))
+                .tint(FPColor.accentText)
                 .adaptiveLayout()
                 .preferredColorScheme(resolvedColorScheme)
         }
@@ -108,6 +129,16 @@ final class FlarePurgeAppDelegate: NSObject, NSApplicationDelegate {
         // rather than whatever the host Mac user picked last time.
         UserDefaults(suiteName: Constants.Storage.preferencesSuiteName)?
             .removeObject(forKey: "flarepurge.colorScheme")
+    }
+}
+
+/// Bridges SwiftUI's `openSettings` (macOS 14) to the app's
+/// `openSettingsAction`, which the sidebar and other views call.
+private struct SettingsOpener: ViewModifier {
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.environment(\.openSettingsAction, { openSettings() })
     }
 }
 

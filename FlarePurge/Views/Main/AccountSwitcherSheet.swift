@@ -14,6 +14,7 @@ struct AccountSwitcherSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             IOSOverline(text: String(localized: "accountSwitcher.eyebrow", defaultValue: "Switch account"), color: FPColor.iOS.mutedDim)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 20)
                 .padding(.top, 22)
                 .padding(.bottom, 14)
@@ -27,6 +28,8 @@ struct AccountSwitcherSheet: View {
                         accountRow(account: account, isActive: account.id == appState.activeAccount?.id)
                     }
                     .buttonStyle(.plain)
+                    // The active account was only shown by color and a check (A-6).
+                    .accessibilityAddTraits(account.id == appState.activeAccount?.id ? [.isSelected] : [])
 
                     if index < appState.accounts.count - 1 {
                         Rectangle()
@@ -48,12 +51,13 @@ struct AccountSwitcherSheet: View {
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "plus")
-                        .font(.scaled(size: 17, weight: .bold))
-                        .foregroundStyle(FPColor.iOS.accent)
+                        .fpFont(size: 17, weight: .bold)
+                        .foregroundStyle(FPColor.iOS.accentText)
                         .frame(width: 36, height: 36)
+                        .accessibilityHidden(true)
                     Text("accounts.add", bundle: .main)
-                        .font(.scaled(size: 16, weight: .semibold))
-                        .foregroundStyle(FPColor.iOS.accent)
+                        .fpFont(size: 16, weight: .semibold)
+                        .foregroundStyle(FPColor.iOS.accentText)
                     Spacer()
                 }
                 .padding(.horizontal, 14)
@@ -65,7 +69,7 @@ struct AccountSwitcherSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(FPColor.iOS.bgElev)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(FPColor.iOS.bgElev)
     }
@@ -77,28 +81,29 @@ struct AccountSwitcherSheet: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(isActive ? FPColor.iOS.accent : FPColor.iOS.cardSoft)
                 Image(systemName: "flame.fill")
-                    .font(.scaled(size: 15, weight: .semibold))
-                    .foregroundStyle(isActive ? .white : FPColor.iOS.accent)
+                    .fpFont(size: 15, weight: .semibold)
+                    .foregroundStyle(isActive ? FPColor.onAccent : FPColor.iOS.accentText)
             }
             .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.label)
-                    .font(.scaled(size: 15, weight: .semibold))
+                    .fpFont(size: 15, weight: .semibold)
                     .foregroundStyle(FPColor.iOS.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let zoneCount = account.cachedZoneCount {
-                    Text("\(zoneCount) zones")
-                        .font(.scaled(size: 12, design: .monospaced))
+                    Text(String(format: String(localized: "accounts.zoneCount",
+                                               defaultValue: "%lld zones"), zoneCount))
+                        .fpFont(size: 12, design: .monospaced)
                         .foregroundStyle(FPColor.iOS.muted)
                 }
             }
             Spacer()
             if isActive {
                 Image(systemName: "checkmark")
-                    .font(.scaled(size: 15, weight: .bold))
-                    .foregroundStyle(FPColor.iOS.accent)
+                    .fpFont(size: 15, weight: .bold)
+                    .foregroundStyle(FPColor.iOS.accentText)
             }
         }
         .padding(.horizontal, 14)
